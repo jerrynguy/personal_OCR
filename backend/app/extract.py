@@ -32,7 +32,6 @@ from app.tt05 import defaults, inherited_keys
 
 LOW_OCR = 0.80
 HEAD_CHARS = 700  # đầu văn bản (đã bỏ quốc hiệu, số, ngày): tên loại, trích yếu, vài dòng căn cứ (cho từ khóa)
-SIG_ROWS = 8  # số dòng cuối của trang cuối: khối chữ ký (chức vụ, người ký)
 
 # Tên trường NGẮN để LLM phải viết ít token nhất (mỗi token ~0.1s trên CPU).
 # maxLength / maxItems là giới hạn CỨNG (llama.cpp biến thành grammar): model không thể viết lặp
@@ -60,15 +59,13 @@ LLM_SYSTEM = (
     "ví dụ 'Ủy ban nhân dân tỉnh An Bình', 'Sở Nội vụ tỉnh An Bình'.\n"
     "- trich_yeu: trích yếu nội dung ngay dưới tên loại hoặc dòng 'V/v'; sửa chính tả, viết đầy đủ từ viết tắt, giữ 'V/v'.\n"
     "- tu_khoa: 3-5 từ khóa về vấn đề văn bản đề cập; không dùng tên loại văn bản, cơ quan, địa danh, tên người.\n"
-    "- nguoi_ky, chuc_vu: người ký và chức vụ trong phần [CHỮ KÝ].\n"
     "- ten_loai (Quyết định, Công văn...), so_ky_hieu (giữ nguyên sau 'Số:'), ngay (dd/mm/yyyy): nếu được hỏi.\n"
     "Trường nào không có thì để chuỗi rỗng, không đoán. Viết JSON gọn trên một dòng."
 )
 
 
 # nhóm trường người dùng chọn (app/truong.py) -> trường JSON hỏi AI
-AI_PROPS = {"co_quan": ["co_quan"], "trich_yeu": ["trich_yeu"], "tu_khoa": ["tu_khoa"],
-            "nguoi_ky": ["nguoi_ky", "chuc_vu"]}
+AI_PROPS = {"co_quan": ["co_quan"], "trich_yeu": ["trich_yeu"], "tu_khoa": ["tu_khoa"]}
 
 
 def llm_schema(rule: dict, truong=None) -> dict:
@@ -102,9 +99,7 @@ def document_excerpt(doc: Document, rule: dict) -> str:
     if rule["_co_quan_tho"]:
         parts.append(f"[CƠ QUAN] {rule['_co_quan_tho']}")
     parts.append("[ĐẦU VĂN BẢN]\n" + first_text[:HEAD_CHARS])
-    if len(doc.pages) > 1 or len(first_text) > HEAD_CHARS:  # chữ ký chưa nằm trong phần đầu
-        rows = group_rows(doc.pages[-1].lines)[-SIG_ROWS:]
-        parts.append("[CHỮ KÝ]\n" + "\n".join("   |   ".join(l.text for l in r) for r in rows))
+    # (Không gửi khối chữ ký nữa: từ 2026-12 không đọc người ký — không thuộc 23 cột của Thông tư.)
     return "\n\n".join(parts)
 
 

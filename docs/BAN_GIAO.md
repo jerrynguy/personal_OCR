@@ -19,7 +19,7 @@ khoản 1 Điều 4 Thông tư 05/2025/TT-BNV** (dữ liệu tài liệu lưu tr
 backend/   Python (FastAPI, chỉ nghe 127.0.0.1, có token)
   app/ocr.py          PaddleOCR (xoay trang + tìm vùng chữ) + VietOCR vgg_seq2seq (đọc chữ tiếng Việt)
   app/rules.py        luật đọc: tên loại, số, ký hiệu, ngày, cơ quan (thô), độ mật/khẩn
-  app/extract.py      luật + LLM -> bản ghi TT05; LLM chỉ điền cơ quan, trích yếu, từ khóa, người ký, chức vụ
+  app/extract.py      luật + LLM -> bản ghi TT05; LLM chỉ điền cơ quan, trích yếu, từ khóa
   app/llm.py          llama.cpp (llama-server), ép JSON schema; tự chọn bản cpu/cuda/vulkan theo phần cứng
   app/pipeline.py     xử lý 1 hồ sơ: OCR từng trang -> chia tài liệu theo ranh giới -> luật -> AI (hiện dần)
   app/jobs.py         hàng đợi BỀN trong CSDL: mỗi lần 1 hồ sơ, tạm dừng, tự làm tiếp khi mở lại app
@@ -101,6 +101,10 @@ Người dùng chốt (2026-12): **cho chọn trường cần lấy, trường k
 
 - Chọn trường: `backend/app/truong.py` (nhóm trường, 3 gói Nhanh nhất / Cơ bản / Đầy đủ), lưu ở `ho_so.truong`
   (CSDL v4). Không chọn trường AI nào -> không chạy AI. Bỏ chọn sau khi đã xử lý KHÔNG xóa giá trị cũ.
+- Người dùng chốt thêm (2026-12, sau khi xem ô chọn): **hiện đủ 23 cột cho "có hình thức", 16 cột khác tick sẵn,
+  chủ yếu vẫn xoay quanh 7 cột đọc từ văn bản**; bỏ tick cột khác -> trống khi xuất (CSDL v5). Bỏ nhóm "Người ký,
+  chức vụ" (không thuộc 23 cột). **Xuất file phải hỏi "Lưu ở đâu?"** -> `showSaveFilePicker` (Edge / Chrome /
+  Cốc Cốc); Firefox vẫn tải về Downloads. Chưa thử hộp này trên Windows thật (chỉ giả lập trong test).
 - Model: `config.LLM_CATALOG` — `nhanh` = Qwen3-4B-Instruct-2507 Q4_K_M (mặc định), `chinh_xac` = gpt-oss-20b
   (tùy chọn, tải trong trang Cài đặt). Máy cũ: bộ cài tải Qwen và chuyển sang, TRỪ khi người dùng đã tự chọn model
   trong app (`active.json` có `tu_chon: true`).

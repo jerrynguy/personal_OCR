@@ -6,7 +6,7 @@ import {
   AlertTriangle, ArrowRight, Bot, CheckCircle2, Clock, Download, FileUp, FolderOpen, Keyboard, Loader2, Pause, Play,
   RotateCcw, Save, Scissors, Sparkles, Trash2, X,
 } from 'lucide-react';
-import { api, fileUrl, fmtDuration, fmtSeconds, upload } from '@/lib/api';
+import { api, fileUrl, fmtDuration, fmtSeconds, saveFile, upload } from '@/lib/api';
 import { STATUS } from '@/lib/constants';
 import DropZone from '@/components/DropZone';
 import FieldForm from '@/components/FieldForm';
@@ -30,7 +30,22 @@ export default function HoSoPage() {
   const [error, setError] = useState('');
   const [uploadPct, setUploadPct] = useState(null);
   const [warning, setWarning] = useState('');
+  const [saved, setSaved] = useState('');
+  const [exporting, setExporting] = useState('');
   const fileInput = useRef(null);
+
+  const exportFile = async (kind) => {
+    setExporting(kind);
+    setError('');
+    setSaved('');
+    try {
+      const r = await saveFile(`/ho-so/${id}/xuat/${kind}`);
+      if (r) setSaved(`Đã lưu ${r.name}${r.hoi ? '' : ' (trong thư mục Downloads)'}.`);
+    } catch (e) {
+      setError(e.message);
+    }
+    setExporting('');
+  };
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -143,9 +158,9 @@ export default function HoSoPage() {
               ['csv', 'CSV'],
               ['pdf', 'PDF từng tài liệu'],
             ].map(([k, label]) => (
-              <a key={k} className={`btn btn-light ${busy ? 'pointer-events-none opacity-50' : ''}`} href={fileUrl(`/ho-so/${id}/xuat/${k}`)}>
-                <Download size={15} /> {label}
-              </a>
+              <button key={k} className="btn btn-light" disabled={busy || !!exporting} onClick={() => exportFile(k)}>
+                {exporting === k ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} {label}
+              </button>
             ))}
           </div>
         )}
@@ -166,6 +181,7 @@ export default function HoSoPage() {
 
       {error && <Alert kind="error" onClose={() => setError('')}>{error}</Alert>}
       {warning && <Alert kind="warn" onClose={() => setWarning('')}>{warning}</Alert>}
+      {saved && <Alert kind="ok" onClose={() => setSaved('')}>{saved}</Alert>}
       {info.file_thieu?.length > 0 && (
         <Alert kind="error">
           Không thấy {info.file_thieu.length} file gốc trong thư mục: {info.file_thieu.slice(0, 5).join(', ')}
@@ -443,8 +459,10 @@ function InfoTab({ id, info, schema, busy, onChanged }) {
     setTruongMsg('');
     try {
       await api(`/ho-so/${id}`, { method: 'PUT', body: { truong } });
-      let note = 'Đã lưu. Có hiệu lực từ lần xử lý sau.';
-      if (info.tai_lieu.length) {
+      const docIds = new Set(schema.chon_truong.truong.map((t) => t.id));
+      const docChanged = truong.filter((t) => docIds.has(t)).join() !== info.truong.filter((t) => docIds.has(t)).join();
+      let note = docChanged ? 'Đã lưu. Có hiệu lực từ lần xử lý sau.' : 'Đã lưu. Áp dụng khi xuất file.';
+      if (info.tai_lieu.length && docChanged) {
         const r = await api('/hang-doi/them', { method: 'POST', body: { ids: [id], chi_chua_ai: true } });
         note = r.da_xep
           ? 'Đã lưu và xếp hàng cho AI đọc thêm các trường mới (phần đã sửa tay được giữ nguyên).'
@@ -835,10 +853,16 @@ function Bar({ label, value }) {
 }
 
 function Alert({ kind, children, onClose }) {
-  const cls = kind === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-900';
+  const cls =
+    kind === 'error'
+      ? 'border-red-200 bg-red-50 text-red-700'
+      : kind === 'ok'
+        ? 'border-green-200 bg-green-50 text-green-800'
+        : 'border-amber-200 bg-amber-50 text-amber-900';
+  const Icon = kind === 'ok' ? CheckCircle2 : AlertTriangle;
   return (
     <div className={`card flex items-start gap-2 p-3 text-sm ${cls}`}>
-      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+      <Icon size={15} className="mt-0.5 shrink-0" />
       <div className="flex-1">{children}</div>
       {onClose && (
         <button onClick={onClose} className="opacity-60 hover:opacity-100">

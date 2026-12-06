@@ -19,11 +19,12 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import DATA_DIR
+from app.truong import COT_KHAC_IDS
 from app.truong import normalize as normalize_truong
 from app.tt05 import defaults
 
 DB_PATH = DATA_DIR / "sohoa.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS phong (
@@ -78,6 +79,14 @@ MIGRATIONS = {
     # Bản 2.0: người dùng chọn trường cần lấy (app/truong.py). NULL = đầy đủ (hồ sơ cũ).
     4: [
         "ALTER TABLE ho_so ADD COLUMN truong TEXT",
+    ],
+    # 2026-12: chọn được cả 16 cột khác (mặc định tick sẵn) + bỏ nhóm "Người ký" (không thuộc 23 cột).
+    # Hồ sơ đã chọn trường ở v4 (chỉ có 7 cột đọc từ văn bản) -> giữ lựa chọn đó, tick sẵn mọi cột khác.
+    5: [
+        "UPDATE ho_so SET truong = (SELECT json_group_array(value) FROM ("
+        "SELECT value FROM json_each(ho_so.truong) WHERE value <> 'nguoi_ky' "
+        "UNION ALL SELECT value FROM json_each('" + json.dumps(COT_KHAC_IDS) + "'))) "
+        "WHERE truong IS NOT NULL AND json_valid(truong)",
     ],
 }
 

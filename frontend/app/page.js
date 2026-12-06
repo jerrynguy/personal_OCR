@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {
   AlertTriangle, Bot, CheckCircle2, Download, FolderInput, Loader2, Plus, Search, Trash2, X,
 } from 'lucide-react';
-import { api, download, qs } from '@/lib/api';
+import { api, qs, saveFile } from '@/lib/api';
 import DropZone from '@/components/DropZone';
 import NewHoSoDialog from '@/components/NewHoSoDialog';
 import QueuePanel from '@/components/QueuePanel';
@@ -109,8 +109,12 @@ export default function HomePage() {
     setError('');
     setMsg('');
     try {
-      const name = await download(`/xuat/${kind}` + targetQs);
-      setMsg(`Đã xuất ${name} (trong thư mục Downloads). Hồ sơ chưa xử lý xong không có trong file.`);
+      const r = await saveFile(`/xuat/${kind}` + targetQs);
+      if (r) {
+        setMsg(
+          `Đã lưu ${r.name}${r.hoi ? '' : ' (trong thư mục Downloads)'}. Hồ sơ chưa xử lý xong không có trong file.`,
+        );
+      }
     } catch (e) {
       setError(e.message);
     }

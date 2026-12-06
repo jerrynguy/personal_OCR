@@ -36,8 +36,6 @@ FIELDS = {
     "co_quan_ban_hanh": "Cơ quan",
     "trich_yeu_noi_dung": "Trích yếu",
     "tu_khoa": "Từ khóa",
-    "nguoi_ky": "Người ký",
-    "chuc_vu_nguoi_ky": "Chức vụ",
 }
 
 

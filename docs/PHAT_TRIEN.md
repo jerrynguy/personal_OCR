@@ -24,8 +24,11 @@ PDF scan ──► [1] Đọc chữ (OCR) ──► [2] Tách tài liệu ──
 ```
 
 - **Mỗi hồ sơ** chạy qua `pipeline.run_job` trong **hàng đợi bền** (`jobs.py`, lưu ở CSDL → tắt app vẫn làm tiếp).
-- **Chọn trường cần lấy** (`truong.py`, bản 2.0): gói *Nhanh nhất* (không AI) / *Cơ bản* / *Đầy đủ* / tự chọn, lưu
-  theo hồ sơ (`ho_so.truong`). Trường không chọn: không hỏi AI, để trống, Excel vẫn đủ 23 cột.
+- **Chọn cột cần lấy** (`truong.py`, bản 2.0): 7 cột đọc từ văn bản — gói *Nhanh nhất* (không AI) / *Cơ bản* /
+  *Đầy đủ* / tự chọn — và 16 cột khác (tick sẵn, không ảnh hưởng tốc độ), lưu theo hồ sơ (`ho_so.truong`).
+  Cột không chọn: không hỏi AI, để trống khi xuất (`export.blank_off`), Excel vẫn đủ 23 cột.
+- **Xuất file** hỏi "Lưu ở đâu?" (`showSaveFilePicker` của Edge / Chrome, `lib/api.js saveFile`); trình duyệt
+  không có hộp này thì tải về Downloads.
 - **Tự nhận diện máy** (`hardware.py`): chọn bản llama.cpp CPU / CUDA / Vulkan, số lớp lên GPU theo VRAM + cỡ model;
   VietOCR chạy GPU khi có PyTorch bản CUDA (bộ cài tự cài bằng `scripts/cai_gpu.py`).
 - **Model AI** (`config.LLM_CATALOG`): *Nhanh* = Qwen3-4B-Instruct-2507 Q4_K_M (mặc định từ 2.0), *Chính xác hơn* =
@@ -299,7 +302,8 @@ với cùng bài test.
 
 - **Luật** (theo thể thức NĐ 30, chịu được lỗi dấu của OCR): tên loại, số, ký hiệu, ngày ban hành,
   độ mật, độ khẩn, tờ số. Giữ NGUYÊN số/ký hiệu gốc.
-- **LLM**: cơ quan ban hành (chuẩn hóa viết hoa), trích yếu, từ khóa, người ký, chức vụ. Chỉ khi
+- **LLM**: cơ quan ban hành (chuẩn hóa viết hoa), trích yếu, từ khóa (từ 2026-12 không đọc người ký, chức vụ —
+  không thuộc 23 cột). Chỉ khi
   luật KHÔNG đọc được tên loại / số ký hiệu / ngày thì mới hỏi thêm LLM, và đánh dấu "Cần kiểm tra".
   LLM chỉ nhận đoạn trích cần thiết (cơ quan, đầu văn bản, khối chữ ký) và trả JSON tên trường ngắn
   — để nhanh (mỗi token LLM ~0,1 giây trên CPU).
@@ -461,14 +465,14 @@ và model LLM, để cài được trên máy **không có mạng** và tự ch�
 |---|---|
 | **Hồ sơ** | **Kéo thả PDF** ngay trên trang đầu → hộp thoại chỉ hỏi **Mã hồ sơ** (lấy sẵn từ tên file) + Tiêu đề (không bắt buộc); thông tin khác thu gọn, nhớ theo lần trước → **Tạo và tải lên** → sang màn **Tách văn bản**. Danh sách hồ sơ (trạng thái, số tài liệu, cần kiểm tra, đã soát) |
 | **Chi tiết hồ sơ** | Kéo thả PDF → tự xử lý; thanh tiến độ theo giai đoạn + thời gian còn lại + Hủy; xuất Excel / CSV / PDF từng tài liệu; xóa |
-| ↳ Soát tài liệu | Danh sách văn bản · ảnh trang (bấm vào ô nào thì **chữ tương ứng trên ảnh sáng vàng**, dòng OCR kém tin cậy viền đỏ) · trước hết chỉ hiện **các trường đọc từ văn bản** (tên loại, số, ký hiệu, ngày, cơ quan, trích yếu, từ khóa, người ký...); các trường quản lý tự điền gom trong mục thu gọn; nhãn nguồn từng ô; nút **"Đã soát, sang văn bản tiếp"** |
+| ↳ Soát tài liệu | Danh sách văn bản · ảnh trang (bấm vào ô nào thì **chữ tương ứng trên ảnh sáng vàng**, dòng OCR kém tin cậy viền đỏ) · trước hết chỉ hiện **các trường đọc từ văn bản** (tên loại, số, ký hiệu, ngày, cơ quan, trích yếu, từ khóa...); các trường quản lý tự điền gom trong mục thu gọn; nhãn nguồn từng ô; nút **"Đã soát, sang văn bản tiếp"** |
 | ↳ Thông tin hồ sơ | 4 trường chính (mã, tiêu đề, thời hạn, mức độ tiếp cận) + bảng "App tự tính"; trường khác thu gọn. Sửa → tự cập nhật xuống tài liệu (trừ ô đã sửa tay) |
 | ↳ Tách văn bản | **Người dùng tự tách** (app không tự đoán ranh giới): ảnh thu nhỏ các trang, bấm vào **trang đầu của từng tài liệu**; nút nhanh "Cả file là 1 tài liệu" (mặc định) / "Mỗi trang 1 tài liệu" → **Xử lý**. Xử lý lại giữ cách tách cũ và công soát |
 | **Model AI** | Xem model đang dùng; **dùng file .gguf có sẵn** (dán đường dẫn, không sao chép) hoặc **tải file lên**; nạp thử ngay, lỗi thì tự quay về model cũ; **Về mặc định** (`gpt-oss-20b-MXFP4.gguf`); xóa model đã tải lên |
 | **Kiểm tra máy** | Phần cứng, cách app chạy AI trên máy này, model đã có, cảnh báo chạy bằng pin |
 
 **Kết quả hiện dần:** ngay sau OCR (vài giây/trang), kết quả của luật (tên loại, số, ký hiệu, ngày...)
-đã hiện để soát; AI điền cơ quan, trích yếu, từ khóa, người ký cho từng văn bản ở nền.
+đã hiện để soát; AI điền cơ quan, trích yếu, từ khóa cho từng văn bản ở nền.
 
 ### 6.1 Cài Node.js (một lần)
 
@@ -608,6 +612,9 @@ văn bản nên nhập một lần cho cả hồ sơ. 4 cột nhập tay hoặc 
   lưu ở `backend/.venv/.da_cai_thu_vien`, `frontend/out/.da_dung`).
 - `cap-nhat.bat` → `tools/cap-nhat.ps1` (chạy từ bản chép ở %TEMP%): sao lưu CSDL, lấy ZIP (kéo thả / cạnh file /
   GitHub) hoặc `git pull`, robocopy /MIR các thư mục code (trừ node_modules, out, .next), chạy `cai-dat.ps1 -KhongDung`.
+- Sau phản hồi đầu tiên (2026-12): ô chọn hiện đủ 23 cột — 16 cột khác tick sẵn (CSDL v5 tick sẵn cho hồ sơ đã
+  chọn ở v4); bỏ nhóm "Người ký, chức vụ" (không thuộc 23 cột, AI không đọc nữa, không gửi khối chữ ký cho AI);
+  xuất file mở hộp "Lưu ở đâu?" (test `tests/ui_luu_file.js` giả lập hộp này).
 - Giao diện: thanh trên còn Hồ sơ · Nhập thư mục · Cài đặt (gộp Model AI + Kiểm tra máy); số phiên bản; nhãn
   "Có cách chạy nhanh hơn"; hướng dẫn 4 bước ở trang đầu khi chưa có hồ sơ.
 

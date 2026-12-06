@@ -11,7 +11,10 @@ Môi trường cloud (và máy chưa tải model) không có PaddleOCR / VietOCR
   lọc + phân trang, nhập lại, chạy lại giữ ô sửa tay.
 - `test_tiep_tuc.py` — PDF dài: đọc chữ trước -> gợi ý trang đầu; tắt app đột ngột giữa lúc AI chạy -> mở lại tự làm tiếp;
   hủy / bỏ khỏi hàng; file gốc bị đổi tên -> lỗi rõ ràng, không kẹt hàng đợi.
-- `ui_hang_loat.js` — Playwright: đi trọn giao diện nhập thư mục, hàng đợi, soát, tách file dài bằng phím tắt, xuất.
+- `ui_hang_loat.js` — Playwright: đi trọn giao diện nhập thư mục, hàng đợi, soát, tách file dài bằng phím tắt, xuất
+  (giả lập trình duyệt không có hộp "Lưu ở đâu?" -> tải về Downloads).
+- `test_chon_truong.py` — chọn trường / 16 cột khác: AI chỉ hỏi trường đã chọn, cột bỏ tick để trống khi xuất.
+- `ui_luu_file.js` — Playwright: bỏ tick cột khác, xuất file qua hộp "Lưu ở đâu?" (giả lập), bấm Hủy, xuất gộp.
 - `anh_readme.js` — chụp lại ảnh có đánh số cho README (`docs/images/12..16-*.png`).
 
 Chạy (thư mục `backend`, đã cài `requirements.txt` — không cần paddle/torch; giao diện đã `npm run build`):

@@ -25,7 +25,8 @@ Tóm tắt:
   GET    /api/ho-so/{id}/trang/{n}/anh       ảnh trang (?nho=1: ảnh thu nhỏ)
   GET    /api/ho-so/{id}/trang/{n}/ocr       các dòng chữ + toạ độ (để tô sáng trên ảnh)
   PUT    /api/ho-so/{id}/tai-lieu/{stt}      sửa tay {thay_doi: {...}, da_soat?: bool}
-  GET    /api/ho-so/{id}/xuat/xlsx|csv|pdf   tải file xuất: 23 cột điểm c TT05 (pdf = .zip từng tài liệu)
+  GET    /api/ho-so/{id}/xuat/xlsx|csv|pdf   tải file xuất: 23 cột điểm c TT05 (pdf = .zip từng tài liệu);
+                                              ?chi_ten=1 -> {ten}: tên file gợi ý (hộp "Lưu ở đâu?")
   GET    /api/xuat/xlsx|xlsx-zip?ids=|lo=&q=&trang_thai=   xuất NHIỀU hồ sơ: 1 file gộp | mỗi hồ sơ 1 file (.zip)
   GET    /api/hang-doi                       hàng đợi: đang chạy, đang chờ, ước tính thời gian, tạm dừng?
   POST   /api/hang-doi/tam-dung | tiep-tuc   tạm dừng ngay / chạy tiếp
@@ -69,7 +70,7 @@ from app.config import (
     vietocr_weights_path,
 )
 from app.hardware import suggestions
-from app.export import export_csv, export_xlsx, write_xlsx
+from app.export import blank_off, export_csv, export_xlsx, write_xlsx
 from app.jobs import JobQueue
 from app.model_tai import ModelDownloads
 from app.llm import (
@@ -597,11 +598,17 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
 
     # ------------------------------------------------------------ xuất 1 hồ sơ
     @app.get("/api/ho-so/{ho_so_id}/xuat/{kieu}")
-    def xuat(ho_so_id: int, kieu: str):
+    def xuat(ho_so_id: int, kieu: str, chi_ten: bool = False):
+        """chi_ten=1: chỉ trả tên file gợi ý {ten} (giao diện mở hộp "Lưu ở đâu?" trước rồi mới tải)."""
         info = load(ho_so_id)
         if not info["tai_lieu"]:
             raise HTTPException(400, "Hồ sơ chưa có tài liệu nào — hãy xử lý trước")
         ma = _safe(info["ho_so"]["ma_ho_so"])
+        if chi_ten:
+            ten = {"xlsx": f"{ma}.xlsx", "csv": f"{ma}.csv", "pdf": f"{ma}_tai_lieu_pdf.zip"}.get(kieu)
+            if not ten:
+                raise HTTPException(404, "Kiểu xuất phải là xlsx, csv hoặc pdf")
+            return {"ten": ten}
         out = ho_so_dir(ho_so_id) / "xuat"
         shutil.rmtree(out, ignore_errors=True)
         if kieu == "xlsx":
@@ -624,17 +631,19 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
     # ------------------------------------------------------------ xuất nhiều hồ sơ
     @app.get("/api/xuat/{kieu}")
     def xuat_nhieu(kieu: str, ids: str | None = None, lo: str | None = None, q: str | None = None,
-                   trang_thai: str | None = None):
+                   trang_thai: str | None = None, chi_ten: bool = False):
         """kieu = xlsx: 1 file gộp mọi tài liệu của các hồ sơ (xếp theo hồ sơ); xlsx-zip: mỗi hồ sơ 1 file Excel.
         Hồ sơ chưa có tài liệu (chưa xử lý) không có trong file."""
         if kieu not in ("xlsx", "xlsx-zip"):
             raise HTTPException(404, "Kiểu xuất phải là xlsx hoặc xlsx-zip")
+        name = _safe(lo if lo and lo != "-" else "nhieu_ho_so")
+        stamp = time.strftime("%Y%m%d_%H%M")
+        if chi_ten:  # chỉ tên file gợi ý (xem xuat) — không đọc hồ sơ nào cho nhanh
+            return {"ten": f"{name}_{stamp}.xlsx" if kieu == "xlsx" else f"{name}_{stamp}_moi_ho_so_1_file.zip"}
         chosen = selection(ids=ids, lo=lo, q=q, trang_thai=trang_thai)
         infos = (db.load_ho_so(i) for i in chosen)
         out = DATA_DIR / "xuat_gop"
         shutil.rmtree(out, ignore_errors=True)
-        name = _safe(lo if lo and lo != "-" else "nhieu_ho_so")
-        stamp = time.strftime("%Y%m%d_%H%M")
         if kieu == "xlsx":
             count = {"ho_so": 0}
 
@@ -642,7 +651,7 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
                 for info in infos:
                     if info["tai_lieu"]:
                         count["ho_so"] += 1
-                        yield from info["tai_lieu"]
+                        yield from blank_off(info["tai_lieu"], info["truong"])
 
             p = write_xlsx(docs(), out / f"{name}_{stamp}.xlsx")
             if not count["ho_so"]:
@@ -660,7 +669,7 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
                 while fname in used:
                     fname = fname[:-5] + "_.xlsx"
                 used.add(fname)
-                p = write_xlsx(info["tai_lieu"], out / "tam" / fname)
+                p = write_xlsx(blank_off(info["tai_lieu"], info["truong"]), out / "tam" / fname)
                 zf.write(p, fname)
                 p.unlink()
                 n += 1

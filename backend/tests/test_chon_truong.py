@@ -60,9 +60,12 @@ try:
 
     sch = call("GET", "/schema").json()["chon_truong"]
     check([g["id"] for g in sch["goi"]] == ["nhanh_nhat", "co_ban", "day_du"], "có 3 gói trường")
+    khac = [c["id"] for c in sch["cot_khac"]]
+    check(len(sch["truong"]) == 6 and len(khac) == 16, f"6 nhóm đọc từ văn bản (7 cột) + 16 cột khác ({len(khac)})")
+    check("nguoi_ky" not in [t["id"] for t in sch["truong"]], "không còn nhóm Người ký (không thuộc 23 cột)")
 
     # 1) Gói "Nhanh nhất": không gọi AI
-    nhanh = next(g for g in sch["goi"] if g["id"] == "nhanh_nhat")["truong"]
+    nhanh = next(g for g in sch["goi"] if g["id"] == "nhanh_nhat")["truong"] + khac
     hid = call("POST", "/ho-so", json={"ho_so": {"ma_ho_so": "CT.01"}, "truong": nhanh}).json()["id"]
     with open(TESTDATA / "ho_so_dai.pdf", "rb") as f:
         call("POST", f"/ho-so/{hid}/pdf", files={"file": ("ho_so_dai.pdf", f, "application/pdf")})
@@ -88,14 +91,14 @@ try:
     check(all(not row[col].value for row in ws.iter_rows(min_row=2)), "cột Trích yếu để trống")
 
     # 2) Đổi sang "Cơ bản" rồi "Chạy AI phần còn thiếu": AI chỉ hỏi cơ quan + trích yếu
-    co_ban = next(g for g in sch["goi"] if g["id"] == "co_ban")["truong"]
+    co_ban = next(g for g in sch["goi"] if g["id"] == "co_ban")["truong"] + khac
     call("PUT", f"/ho-so/{hid}", json={"truong": co_ban})
     n = call("POST", "/hang-doi/them", json={"ids": [hid], "chi_chua_ai": True}).json()["da_xep"]
     check(n == 1, f"chọn thêm trường -> xếp lại hồ sơ ({n})")
     d = wait(hid)
     calls = call("GET", "/test/ai-calls").json()
     check(len(calls) == 3 and all({"co_quan", "trich_yeu"} <= set(c) and "tu_khoa" not in c
-                                  and "nguoi_ky" not in c for c in calls), f"AI chỉ hỏi trường đã chọn: {calls}")
+                                  for c in calls), f"AI chỉ hỏi trường đã chọn: {calls}")
     check(any(x["co_quan_ban_hanh"] for x in d["tai_lieu"]), "có cơ quan ban hành")
     check(all(not x["tu_khoa"] for x in d["tai_lieu"]), "từ khóa vẫn trống")
 
@@ -110,11 +113,34 @@ try:
     d = wait(hid)
     check(any(x["tu_khoa"] for x in d["tai_lieu"]), "có từ khóa")
     calls = call("GET", "/test/ai-calls").json()[3:]
-    check(len(calls) == 3 and all("tu_khoa" in c and "nguoi_ky" in c for c in calls), "AI hỏi đủ trường")
+    check(len(calls) == 3 and all("tu_khoa" in c and "nguoi_ky" not in c for c in calls),
+          f"AI hỏi đủ trường, không hỏi người ký: {calls}")
 
     # 5) Hồ sơ tạo không kèm trường (như bản cũ) -> đầy đủ
     h2 = call("POST", "/ho-so", json={"ho_so": {"ma_ho_so": "CT.02"}}).json()
-    check(h2["truong"] == [t["id"] for t in sch["truong"]], "không chọn -> đầy đủ")
+    check(h2["truong"] == [t["id"] for t in sch["truong"]] + khac, "không chọn -> đầy đủ")
+
+    # 6) Bỏ tick cột khác -> cột đó trống khi xuất (Excel 1 hồ sơ, CSV, Excel gộp), không chạy lại
+    bo = ["thoi_han_luu_tru", "ma_luu_tru_tai_lieu", "ngon_ngu"]
+    d0 = call("GET", f"/ho-so/{hid}").json()
+    check(all(x["ma_luu_tru_tai_lieu"] and x["ngon_ngu"] for x in d0["tai_lieu"]), "trước khi bỏ: cột khác có giá trị")
+    call("PUT", f"/ho-so/{hid}", json={"truong": [t for t in d0["truong"] if t not in bo]})
+    n = call("POST", "/hang-doi/them", json={"ids": [hid], "chi_chua_ai": True}).json()["da_xep"]
+    check(n == 0, f"chỉ đổi cột khác -> không chạy lại ({n})")
+    for path in (f"/ho-so/{hid}/xuat/xlsx", f"/xuat/xlsx?ids={hid}"):
+        ws = load_workbook(io.BytesIO(call("GET", path).content)).active
+        header = [c.value for c in ws[1]]
+        rows = list(ws.iter_rows(min_row=2, values_only=True))
+        empty = lambda name: all(not r[header.index(name)] for r in rows)  # noqa: E731
+        check(len(header) == 23 and rows, f"{path}: 23 cột, {len(rows)} dòng")
+        check(empty("Mã lưu trữ tài liệu") and empty("Ngôn ngữ") and empty("Thời hạn lưu trữ"),
+              f"{path}: cột đã bỏ tick để trống")
+        check(not empty("Số lượng trang") and not empty("Tên loại tài liệu"), f"{path}: cột còn tick vẫn có")
+    csv_text = call("GET", f"/ho-so/{hid}/xuat/csv").content.decode("utf-8-sig")
+    check("Tiếng Việt" not in csv_text, "CSV: cột Ngôn ngữ để trống")
+    d1 = call("GET", f"/ho-so/{hid}").json()
+    check(all(x["ngon_ngu"] for x in d1["tai_lieu"]), "dữ liệu trong app vẫn giữ (chỉ để trống khi xuất)")
+
 finally:
     proc.terminate()
     proc.wait()

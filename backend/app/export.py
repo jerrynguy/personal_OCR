@@ -18,6 +18,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from app.sources import split_to_files
+from app.truong import off_columns
 from app.tt05 import fields
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
@@ -30,6 +31,13 @@ WIDE = {"trich_yeu_noi_dung": 50, "co_quan_ban_hanh": 32, "tu_khoa": 30, "ghi_ch
 def columns() -> list[tuple[str, str]]:
     """[(key, tên cột theo Thông tư)] — đúng 23 trường điểm c, đúng thứ tự."""
     return [(f["key"], f["label"]) for f in fields("tai_lieu")]
+
+
+def blank_off(docs, truong):
+    """Cột người dùng bỏ tick (app/truong.py) -> để trống trong file xuất (file vẫn đủ 23 cột)."""
+    off = off_columns(truong)
+    for d in docs:
+        yield {**d, **{k: "" for k in off}} if off else d
 
 
 def rows(docs: list[dict]) -> list[list]:
@@ -73,7 +81,7 @@ def write_xlsx(docs, path: Path) -> Path:
 
 
 def export_xlsx(result: dict, path: Path) -> Path:
-    return write_xlsx(result["tai_lieu"], path)
+    return write_xlsx(blank_off(result["tai_lieu"], result.get("truong")), path)
 
 
 def export_csv(result: dict, path: Path) -> Path:
@@ -82,7 +90,7 @@ def export_csv(result: dict, path: Path) -> Path:
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([label for _k, label in columns()])
-        w.writerows(rows(result["tai_lieu"]))
+        w.writerows(rows(blank_off(result["tai_lieu"], result.get("truong"))))
     return path
 
 

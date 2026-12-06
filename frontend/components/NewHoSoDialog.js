@@ -6,7 +6,7 @@ import { ChevronDown, FileText, Loader2, X } from 'lucide-react';
 import { api, upload } from '@/lib/api';
 import { HO_SO_MAIN, PHONG_MAIN, loadLast, maFromFileName, saveLast, splitFields } from '@/lib/fields';
 import FieldForm from '@/components/FieldForm';
-import FieldPicker from '@/components/FieldPicker';
+import FieldPicker, { initialTruong } from '@/components/FieldPicker';
 
 /**
  * Tạo hồ sơ từ một file PDF: chỉ hỏi Mã hồ sơ (+ tiêu đề nếu muốn). Thông tin khác thu gọn,
@@ -31,8 +31,7 @@ export default function NewHoSoDialog({ file, onClose }) {
         const init = (fs, prev) => Object.fromEntries(fs.map((f) => [f.key, prev?.[f.key] || f.mac_dinh || '']));
         setPhong(init(s.phong, last.phong));
         setHoSo({ ...init(s.ho_so, last.ho_so), ma_ho_so: maFromFileName(file.name), tieu_de_ho_so: '' });
-        const all = s.chon_truong.truong.map((t) => t.id);
-        setTruong(last.truong?.length ? last.truong.filter((t) => all.includes(t)) : all);
+        setTruong(initialTruong(s.chon_truong, last.truong));
       })
       .catch((e) => setError(e.message));
   }, [file]);

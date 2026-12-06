@@ -134,11 +134,13 @@ Có thể gặp các tình huống sau — đều bình thường:
 |---|---|---|
 | **Nhanh nhất** | Tên loại, số, ký hiệu, ngày ban hành | **Không dùng AI** — vài giây mỗi trang |
 | **Cơ bản** | Thêm cơ quan ban hành, trích yếu | AI chỉ đọc 2 thông tin |
-| **Đầy đủ** | Thêm từ khóa, người ký, chức vụ | Chậm nhất |
+| **Đầy đủ** | Thêm từ khóa — đủ cả 7 cột đọc từ văn bản | Chậm nhất |
 | *Tự chọn từng trường* | Tích những ô bạn cần | Tùy số ô chọn |
 
-- Thông tin **không chọn** sẽ **để trống** trong file Excel (file vẫn đủ 23 cột). Các cột lấy từ thông tin
-  chung của hồ sơ (thời hạn, mức độ tiếp cận…) và cột tự tính (mã, số trang…) thì luôn có.
+- Thông tin **không chọn** sẽ **để trống** trong file Excel (file vẫn đủ 23 cột).
+- **16 cột khác** của file Excel (thông tin chung của hồ sơ như thời hạn, mức độ tiếp cận…; cột phần mềm tự điền
+  như mã lưu trữ, số trang…; cột nhập tay) đã **tick sẵn** và **không ảnh hưởng tốc độ**. Không muốn cột nào
+  thì bấm **"16 cột khác trong file Excel"** rồi bỏ tick — cột đó để trống khi xuất.
 - Chọn sai cũng không sao: đổi lại được sau, phần mềm chỉ đọc thêm phần còn thiếu
   (xem [Đổi thông tin cần lấy](#đổi-thông-tin-cần-lấy)).
 
@@ -171,7 +173,7 @@ Phần mềm hiện ảnh nhỏ của từng trang. **Bấm vào trang đầu c�
 
 - ① Thanh tiến độ cho biết đang làm gì, còn bao lâu. Bấm **Hủy** nếu muốn dừng.
 - Chỉ **vài giây sau**, tên loại, số, ký hiệu, ngày ban hành đã hiện ra.
-- ② AI đang đọc tiếp cơ quan ban hành, trích yếu, từ khóa, người ký (những thông tin bạn đã chọn) — mỗi tài
+- ② AI đang đọc tiếp cơ quan ban hành, trích yếu, từ khóa (những thông tin bạn đã chọn) — mỗi tài
   liệu khoảng **10–30 giây** tùy máy và số thông tin chọn (máy có card NVIDIA nhanh hơn nhiều). Gói
   **Nhanh nhất** không có bước này.
 
@@ -202,7 +204,11 @@ bạn **không chọn lấy** nằm trong mục **Thông tin quản lý** ở cu
 | ② | **CSV** | Cùng nội dung, dạng `.csv` (mở được bằng Excel) |
 | ③ | **PDF từng tài liệu** | File `.zip` chứa PDF tách riêng của từng tài liệu |
 
-File tải về nằm trong thư mục **Downloads** của máy.
+Bấm nút nào thì hiện hộp **"Lưu ở đâu?"** của Windows: chọn thư mục, sửa tên file nếu muốn, rồi bấm **Save**
+(lần sau hộp tự mở lại đúng thư mục lần trước). Bấm **Cancel** nếu đổi ý.
+
+> Hộp này có trên trình duyệt **Edge, Chrome, Cốc Cốc**. Trình duyệt khác (Firefox…) thì file tự tải về thư mục
+> **Downloads** như bình thường.
 
 ---
 
@@ -303,7 +309,7 @@ không mất công). Xong, app **gợi ý** những trang có vẻ là trang đ�
 ## 7. File Excel xuất ra có gì
 
 Mỗi tài liệu là **một dòng**, gồm **23 cột** đúng thứ tự và tên trong Thông tư 05/2025/TT-BNV.
-Cột "đọc từ văn bản" mà bạn **không chọn lấy** thì để trống (vẫn đủ 23 cột):
+Cột mà bạn **không chọn lấy** (hoặc bỏ tick trong "16 cột khác") thì để trống (vẫn đủ 23 cột):
 
 | # | Cột | Lấy từ đâu |
 |---|---|---|
@@ -358,7 +364,8 @@ Những tài liệu không đổi vẫn giữ nguyên phần bạn đã sửa v�
 
 Trong hồ sơ, mở tab **Thông tin hồ sơ** → khung **Lấy những thông tin nào từ văn bản?** → chọn lại → **Lưu lựa
 chọn**. Nếu bạn chọn thêm thông tin cần AI đọc, phần mềm tự xếp hàng để AI **chỉ đọc phần còn thiếu** (ô đã sửa
-tay được giữ nguyên). Ở đầu mỗi hồ sơ có nhãn nhỏ **"Lấy: …"** cho biết hồ sơ đang lấy gói nào.
+tay được giữ nguyên). Ở đầu mỗi hồ sơ có nhãn nhỏ **"Lấy: …"** cho biết hồ sơ đang lấy gói nào. Chỉ bỏ tick / tick
+lại trong **"16 cột khác"** thì không cần chạy lại — áp dụng ngay khi xuất file.
 
 ### Cài đặt (model AI, máy của bạn)
 

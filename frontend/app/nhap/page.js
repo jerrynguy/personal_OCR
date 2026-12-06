@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { api, fmtDuration } from '@/lib/api';
 import FieldForm from '@/components/FieldForm';
-import FieldPicker from '@/components/FieldPicker';
+import FieldPicker, { initialTruong } from '@/components/FieldPicker';
 import { HO_SO_MAIN, PHONG_MAIN, loadLast, saveLast, splitFields } from '@/lib/fields';
 
 const PAGE = 100; // số thư mục hiện mỗi trang của bảng xem trước
@@ -46,8 +46,7 @@ export default function ImportPage() {
         const init = (fs, prev) => Object.fromEntries(fs.map((f) => [f.key, prev?.[f.key] || f.mac_dinh || '']));
         setPhong(init(s.phong, last.phong));
         setHoSo(init(s.ho_so, last.ho_so));
-        const all = s.chon_truong.truong.map((t) => t.id);
-        setTruong(last.truong?.length ? last.truong.filter((t) => all.includes(t)) : all);
+        setTruong(initialTruong(s.chon_truong, last.truong));
       })
       .catch((e) => setError(e.message));
     api('/hang-doi')
