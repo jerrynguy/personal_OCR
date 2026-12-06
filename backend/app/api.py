@@ -4,13 +4,15 @@ kèm token: header 'X-Token: <token>' hoặc '?token=<token>' (dùng cho ảnh /
 Tóm tắt:
   GET    /api/health                         sống chưa (không cần token)
   GET    /api/he-thong                       model nào đã có / đang nạp, tóm tắt hàng đợi
+  GET    /api/llm                            model AI: đang dùng, danh mục (nhanh / chính xác), đang tải
+  POST   /api/llm/goi/{goi} | /api/llm/tai/{goi} | /api/llm/tai/dung   dùng / tải / dừng tải model trong danh mục
   GET    /api/schema                         danh sách trường TT05 (để vẽ form)
   GET    /api/ho-so?q=&lo=&trang_thai=&trang=&moi_trang=   danh sách hồ sơ (lọc + phân trang)
   GET    /api/lo                             các lô đã nhập (thư mục cha)
-  POST   /api/ho-so                          tạo hồ sơ {phong:{...}, ho_so:{...}}
+  POST   /api/ho-so                          tạo hồ sơ {phong:{...}, ho_so:{...}, truong?: [nhóm trường cần lấy]}
   POST   /api/ho-so/xoa                      xóa nhiều hồ sơ {ids:[...]} hoặc {loc:{lo,q,trang_thai}}
   GET    /api/ho-so/{id}                     chi tiết: phông, hồ sơ, tài liệu, file nguồn, tiến độ
-  PUT    /api/ho-so/{id}                     sửa thông tin phông / hồ sơ
+  PUT    /api/ho-so/{id}                     sửa thông tin phông / hồ sơ / trường cần lấy {phong?, ho_so?, truong?}
   DELETE /api/ho-so/{id}                     xóa hồ sơ (dữ liệu của app; file gốc nhập từ thư mục KHÔNG bị xóa)
   POST   /api/ho-so/{id}/pdf                 tải PDF lên (multipart, trường 'file')
   POST   /api/ho-so/{id}/xu-ly               xếp hàng xử lý {ocr_lai?, ranh_gioi?: [trang bắt đầu...], khong_llm?}
@@ -55,8 +57,10 @@ from app import batch, db
 from app.config import (
     ACTIVE_LLM_FILE,
     DATA_DIR,
+    DEFAULT_LLM_KEY,
     DEFAULT_LLM_NAME,
     DET_MODELS,
+    LLM_CATALOG,
     DOC_ORI_MODEL,
     LLM_DIR,
     VIETOCR_MODELS,
@@ -65,8 +69,11 @@ from app.config import (
 )
 from app.export import export_csv, export_xlsx, write_xlsx
 from app.jobs import JobQueue
+from app.model_tai import ModelDownloads
 from app.llm import (
     active_model_path,
+    catalog_model_path,
+    catalog_status,
     default_model_path,
     hardware_profile,
     installed_variants,
@@ -81,6 +88,8 @@ from app.pipeline import (
 from app.segment import is_first_page, text_layer_page
 from app.services import LlmService, OcrService, warm_up
 from app.sources import PdfSet, SourceMissing, missing_files, pdf_lock, split_to_files
+from app.truong import doc_ai_done
+from app.truong import info as truong_info
 from app.tt05 import load_schema
 from app.winperf import disable_power_throttling, power_status
 
@@ -126,6 +135,13 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
     llm = llm_service or LlmService()
     jobs = JobQueue(lambda job: run_job(job, ocr, llm))
     scans = batch.Scans()
+
+    def _downloaded(key: str, path: Path) -> None:
+        """Tải xong model: dùng luôn nếu không có hồ sơ đang xử lý (không thì người dùng tự bấm 'Dùng')."""
+        if not jobs.active() and not llm.loading:
+            llm.switch_model(path.resolve())
+
+    downloads = ModelDownloads(on_done=_downloaded)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -222,6 +238,9 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
             "dang_dung": active.name if active else "",
             "duong_dan": str(active) if active else "",
             "mac_dinh": DEFAULT_LLM_NAME,
+            "goi_mac_dinh": DEFAULT_LLM_KEY,
+            "danh_muc": catalog_status(),
+            "dang_tai": downloads.status(),
             "dang_nap": llm.loading,
             "dang_chay": llm.running,
             "loi": llm.last_error,
@@ -258,8 +277,34 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
     def llm_mac_dinh():
         p = default_model_path()
         if not p:
-            raise HTTPException(404, f"Không tìm thấy {DEFAULT_LLM_NAME} — chép file vào {LLM_DIR}")
+            raise HTTPException(404, f"Chưa có {DEFAULT_LLM_NAME} trên máy — bấm Tải ở mục model Nhanh")
         return use_model(p)
+
+    @app.post("/api/llm/goi/{goi}")
+    def llm_goi(goi: str):
+        """Dùng một model trong danh mục (nhanh / chính xác) đã có trên máy."""
+        if goi not in LLM_CATALOG:
+            raise HTTPException(404, "Không có model này trong danh mục")
+        p = catalog_model_path(goi)
+        if not p:
+            raise HTTPException(404, "Model này chưa có trên máy — bấm Tải trước")
+        return use_model(p)
+
+    @app.post("/api/llm/tai/dung")
+    def llm_tai_dung():
+        downloads.cancel()
+        return llm_status()
+
+    @app.post("/api/llm/tai/{goi}")
+    def llm_tai(goi: str):
+        """Tải model trong danh mục ở nền (cần mạng). Tải xong tự dùng luôn nếu không có hồ sơ đang xử lý."""
+        if goi not in LLM_CATALOG:
+            raise HTTPException(404, "Không có model này trong danh mục")
+        try:
+            downloads.start(goi)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from None
+        return llm_status()
 
     @app.put("/api/llm/tai-len")
     async def llm_tai_len(request: Request, ten: str):
@@ -304,7 +349,7 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
 
     @app.get("/api/schema")
     def schema():
-        return {k: v for k, v in load_schema().items() if not k.startswith("_")}
+        return {**{k: v for k, v in load_schema().items() if not k.startswith("_")}, "chon_truong": truong_info()}
 
     # ------------------------------------------------------------ hồ sơ
     @app.get("/api/ho-so")
@@ -325,7 +370,7 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
     @app.post("/api/ho-so", status_code=201)
     def tao_ho_so(body: dict = Body(...)):
         try:
-            new_id = db.create_ho_so(body.get("phong", {}), body.get("ho_so", {}))
+            new_id = db.create_ho_so(body.get("phong", {}), body.get("ho_so", {}), truong=body.get("truong"))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return _public(db.load_ho_so(new_id))
@@ -358,6 +403,8 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
             raise HTTPException(409, "Hồ sơ đang xử lý, chờ xong rồi sửa")
         try:
             db.update_ho_so_info(ho_so_id, body.get("phong"), body.get("ho_so"))
+            if "truong" in body:
+                db.set_truong(ho_so_id, body["truong"])
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return _public(refresh_ho_so(ho_so_id))
@@ -642,8 +689,8 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
             if not info["nguon_pdf"]:
                 continue
             if body.get("chi_chua_ai") and info["tai_lieu"] and all(
-                    d.get("ai_trang_thai") == "xong" for d in info["tai_lieu"]):
-                continue  # đã chạy AI đủ cả rồi
+                    doc_ai_done(d, info["truong"]) for d in info["tai_lieu"]):
+                continue  # đã chạy AI đủ cả rồi (hoặc các trường đã chọn không cần AI)
             ids.append(i)
         params = {"khong_llm": bool(body.get("khong_llm")), "tiep_tuc": bool(body.get("chi_chua_ai"))}
         return {"da_xep": jobs.submit_many(ids, "xu_ly", params, uu_tien=0)}
@@ -682,6 +729,7 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
         created, errors = batch.create_from_scan(
             item["ket_qua"], body.get("chon", []), body.get("phong", {}), body.get("ho_so", {}),
             str(body.get("lo") or item["ket_qua"]["ten_lo"]).strip(), bool(body.get("khong_llm")),
+            truong=body.get("truong"),
         )
         return {"da_tao": len(created), "ids": created, "loi": errors}
 

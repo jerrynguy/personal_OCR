@@ -19,10 +19,11 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import DATA_DIR
+from app.truong import normalize as normalize_truong
 from app.tt05 import defaults
 
 DB_PATH = DATA_DIR / "sohoa.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS phong (
@@ -74,6 +75,10 @@ MIGRATIONS = {
         "CREATE INDEX IF NOT EXISTS ho_so_cho ON ho_so (trang_thai, uu_tien, cho_luc)",
         "CREATE INDEX IF NOT EXISTS ho_so_lo ON ho_so (lo)",
     ],
+    # Bản 2.0: người dùng chọn trường cần lấy (app/truong.py). NULL = đầy đủ (hồ sơ cũ).
+    4: [
+        "ALTER TABLE ho_so ADD COLUMN truong TEXT",
+    ],
 }
 
 TRANG_THAI = {"moi": "Mới tạo", "cho": "Đang chờ", "dang_xu_ly": "Đang xử lý", "xong": "Xong", "loi": "Lỗi"}
@@ -124,24 +129,27 @@ def _upsert_phong(conn, phong: dict) -> int | None:
 
 # ------------------------------------------------------------------ hồ sơ
 def create_ho_so(phong: dict, ho_so: dict, db_path: Path | None = None, conn=None,
-                 lo: str = "", thu_muc: str = "", ds_pdf: list[dict] | None = None) -> int:
+                 lo: str = "", thu_muc: str = "", ds_pdf: list[dict] | None = None,
+                 truong: list[str] | None = None) -> int:
     """Tạo hồ sơ. ds_pdf = [{'duong_dan', 'ten', 'so_trang'}] khi nhập từ thư mục (đọc thẳng file gốc).
+    truong: nhóm trường cần lấy (app/truong.py), None = đầy đủ.
     conn: dùng chung kết nối (tạo hàng loạt trong 1 giao dịch)."""
     ma = (ho_so.get("ma_ho_so") or "").strip()
     if not ma:
         raise ValueError("Thiếu mã hồ sơ")
     if conn is None:
         with connect(db_path) as c:
-            return create_ho_so(phong, ho_so, conn=c, lo=lo, thu_muc=thu_muc, ds_pdf=ds_pdf)
+            return create_ho_so(phong, ho_so, conn=c, lo=lo, thu_muc=thu_muc, ds_pdf=ds_pdf, truong=truong)
     if conn.execute("SELECT 1 FROM ho_so WHERE ma_ho_so = ?", (ma,)).fetchone():
         raise ValueError(f"Mã hồ sơ '{ma}' đã tồn tại")
     phong_id = _upsert_phong(conn, {**defaults("phong"), **phong})
     so_trang = sum(int(f["so_trang"]) for f in ds_pdf) if ds_pdf else 0
     cur = conn.execute(
-        "INSERT INTO ho_so (phong_id, ma_ho_so, du_lieu, cap_nhat, tao_luc, trang_thai, lo, thu_muc, ds_pdf, so_trang) "
-        "VALUES (?, ?, ?, ?, ?, 'moi', ?, ?, ?, ?)",
+        "INSERT INTO ho_so (phong_id, ma_ho_so, du_lieu, cap_nhat, tao_luc, trang_thai, lo, thu_muc, ds_pdf, so_trang, "
+        "truong) VALUES (?, ?, ?, ?, ?, 'moi', ?, ?, ?, ?, ?)",
         (phong_id, ma, _dump({**defaults("ho_so"), **ho_so, "ma_ho_so": ma}), _now(), _now(),
-         lo or "", thu_muc or "", _dump(ds_pdf) if ds_pdf else None, so_trang),
+         lo or "", thu_muc or "", _dump(ds_pdf) if ds_pdf else None, so_trang,
+         _dump(normalize_truong(truong)) if truong else None),
     )
     return cur.lastrowid
 
@@ -167,6 +175,14 @@ def update_ho_so_info(ho_so_id: int, phong: dict | None, ho_so: dict | None, db_
             "UPDATE ho_so SET du_lieu = ?, phong_id = ?, cap_nhat = ? WHERE id = ?",
             (_dump(data), phong_id, _now(), ho_so_id),
         )
+
+
+def set_truong(ho_so_id: int, truong: list[str] | None, db_path: Path | None = None) -> None:
+    """Đổi các trường cần lấy của hồ sơ (có hiệu lực ở lần xử lý / chạy AI sau)."""
+    with connect(db_path) as conn:
+        _get_row(conn, ho_so_id)
+        conn.execute("UPDATE ho_so SET truong = ?, cap_nhat = ? WHERE id = ?",
+                     (_dump(normalize_truong(truong)) if truong else None, _now(), ho_so_id))
 
 
 def set_pdf(ho_so_id: int, path: str, so_trang: int, db_path: Path | None = None) -> None:
@@ -437,6 +453,7 @@ def load_ho_so(ho_so_id: int, db_path: Path | None = None) -> dict:
         "loi": row["loi"] or "",
         "cho_xu_ly": json.loads(row["cho_xu_ly"]) if row["cho_xu_ly"] else None,
         "cap_nhat": row["cap_nhat"],
+        "truong": normalize_truong(json.loads(row["truong"]) if row["truong"] else None),
     }
 
 

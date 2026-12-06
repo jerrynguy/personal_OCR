@@ -6,6 +6,7 @@ import { ChevronDown, FileText, Loader2, X } from 'lucide-react';
 import { api, upload } from '@/lib/api';
 import { HO_SO_MAIN, PHONG_MAIN, loadLast, maFromFileName, saveLast, splitFields } from '@/lib/fields';
 import FieldForm from '@/components/FieldForm';
+import FieldPicker from '@/components/FieldPicker';
 
 /**
  * Tạo hồ sơ từ một file PDF: chỉ hỏi Mã hồ sơ (+ tiêu đề nếu muốn). Thông tin khác thu gọn,
@@ -17,6 +18,7 @@ export default function NewHoSoDialog({ file, onClose }) {
   const [schema, setSchema] = useState(null);
   const [hoSo, setHoSo] = useState({});
   const [phong, setPhong] = useState({});
+  const [truong, setTruong] = useState(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState('');
   const [pct, setPct] = useState(null);
@@ -29,6 +31,8 @@ export default function NewHoSoDialog({ file, onClose }) {
         const init = (fs, prev) => Object.fromEntries(fs.map((f) => [f.key, prev?.[f.key] || f.mac_dinh || '']));
         setPhong(init(s.phong, last.phong));
         setHoSo({ ...init(s.ho_so, last.ho_so), ma_ho_so: maFromFileName(file.name), tieu_de_ho_so: '' });
+        const all = s.chon_truong.truong.map((t) => t.id);
+        setTruong(last.truong?.length ? last.truong.filter((t) => all.includes(t)) : all);
       })
       .catch((e) => setError(e.message));
   }, [file]);
@@ -39,10 +43,10 @@ export default function NewHoSoDialog({ file, onClose }) {
     setPct(0);
     let id = null;
     try {
-      const created = await api('/ho-so', { method: 'POST', body: { phong, ho_so: hoSo } });
+      const created = await api('/ho-so', { method: 'POST', body: { phong, ho_so: hoSo, truong } });
       id = created.id;
       const { ma_ho_so, tieu_de_ho_so, ...keep } = hoSo; // nhớ cho lần sau (trừ mã + tiêu đề)
-      saveLast({ phong, ho_so: keep });
+      saveLast({ ...loadLast(), phong, ho_so: keep, truong });
       await upload(`/ho-so/${id}/pdf`, file, { onProgress: setPct });
       router.push(`/ho-so/?id=${id}&tab=tach`);
     } catch (e) {
@@ -85,6 +89,10 @@ export default function NewHoSoDialog({ file, onClose }) {
               <p className="-mt-2 text-xs text-gray-500">
                 Tiêu đề có thể để trống và điền sau. Các thông tin khác (thời gian, số tờ, từ khóa...) app tự tính.
               </p>
+              <div>
+                <div className="label">Lấy những thông tin nào từ văn bản?</div>
+                <FieldPicker info={schema.chon_truong} value={truong} onChange={setTruong} disabled={busy} />
+              </div>
               <button className="flex items-center gap-1 text-sm text-blue-700" onClick={() => setMore(!more)}>
                 <ChevronDown size={15} className={more ? 'rotate-180' : ''} /> Thông tin khác (không bắt buộc, nhớ theo lần
                 trước)

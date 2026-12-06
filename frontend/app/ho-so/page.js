@@ -12,6 +12,7 @@ import DropZone from '@/components/DropZone';
 import FieldForm from '@/components/FieldForm';
 import PageViewer from '@/components/PageViewer';
 import { DOC_MAIN, HO_SO_MAIN, PHONG_MAIN, splitFields } from '@/lib/fields';
+import FieldPicker, { goiLabel } from '@/components/FieldPicker';
 
 const READONLY_DOC = new Set(['stt', 'trang_pdf', 'diem_ocr', 'can_kiem_tra']);
 
@@ -101,6 +102,13 @@ export default function HoSoPage() {
           <div className="flex items-center gap-2">
             <h1 className="truncate text-lg font-semibold text-blue-900">{hs.ma_ho_so}</h1>
             <span className={`badge ${stCls}`}>{stLabel}</span>
+            <button
+              className="badge bg-gray-100 text-gray-600 hover:bg-gray-200"
+              title="Những thông tin lấy từ văn bản — bấm để đổi"
+              onClick={() => setTab('thong-tin')}
+            >
+              Lấy: {goiLabel(schema.chon_truong, info.truong)}
+            </button>
           </div>
           <p className="truncate text-sm text-gray-600">{hs.tieu_de_ho_so || 'Chưa có tiêu đề hồ sơ'}</p>
           <p className="truncate text-xs text-gray-400">
@@ -252,9 +260,14 @@ function ReviewTab({ id, info, schema, busy, onChanged }) {
   }, [docKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = useMemo(() => [...schema.tai_lieu, ...schema.bo_sung], [schema]);
+  // trường người dùng không chọn lấy: không hiện ở phần chính (vẫn sửa tay được trong "các trường khác")
+  const skipped = useMemo(
+    () => new Set(schema.chon_truong.truong.filter((t) => !info.truong.includes(t.id)).flatMap((t) => t.khoa)),
+    [schema, info.truong],
+  );
   const [mainFields, restFields] = useMemo(
-    () => splitFields(fields.filter((f) => f.key !== 'can_kiem_tra'), DOC_MAIN),
-    [fields],
+    () => splitFields(fields.filter((f) => f.key !== 'can_kiem_tra'), DOC_MAIN.filter((k) => !skipped.has(k))),
+    [fields, skipped],
   );
   const changed = draft && doc ? fields.map((f) => f.key).filter((k) => (draft[k] ?? '') !== (doc[k] ?? '')) : [];
   const shown = onlyWarn ? docs.filter((d) => d.can_kiem_tra && !d.da_soat) : docs;
@@ -422,6 +435,28 @@ function InfoTab({ id, info, schema, busy, onChanged }) {
     setHoSo(info.ho_so);
   }, [info.phong, info.ho_so]);
 
+  const [truong, setTruong] = useState(info.truong);
+  const [truongMsg, setTruongMsg] = useState('');
+  useEffect(() => setTruong(info.truong), [info.truong]);
+  const truongChanged = truong.join() !== info.truong.join();
+  const saveTruong = async () => {
+    setTruongMsg('');
+    try {
+      await api(`/ho-so/${id}`, { method: 'PUT', body: { truong } });
+      let note = 'Đã lưu. Có hiệu lực từ lần xử lý sau.';
+      if (info.tai_lieu.length) {
+        const r = await api('/hang-doi/them', { method: 'POST', body: { ids: [id], chi_chua_ai: true } });
+        note = r.da_xep
+          ? 'Đã lưu và xếp hàng cho AI đọc thêm các trường mới (phần đã sửa tay được giữ nguyên).'
+          : 'Đã lưu. Các trường đã chọn đều đã có, không cần chạy lại.';
+      }
+      setTruongMsg(note);
+      onChanged();
+    } catch (e) {
+      setTruongMsg(e.message);
+    }
+  };
+
   const autoKeys = new Set(schema.ho_so.filter((f) => f.nguon !== 'nhap_tay').map((f) => f.key));
   const [hsMain, hsRest] = splitFields(schema.ho_so, HO_SO_MAIN);
   const hsAuto = hsRest.filter((f) => autoKeys.has(f.key));
@@ -465,6 +500,16 @@ function InfoTab({ id, info, schema, busy, onChanged }) {
         </details>
       </div>
       <div className="space-y-3">
+        <div className="card space-y-3 p-4">
+          <h3 className="font-semibold">Lấy những thông tin nào từ văn bản?</h3>
+          <FieldPicker info={schema.chon_truong} value={truong} onChange={setTruong} disabled={busy} />
+          <div className="flex items-center gap-3">
+            <button className="btn btn-primary" disabled={busy || !truongChanged} onClick={saveTruong}>
+              <Save size={14} /> Lưu lựa chọn
+            </button>
+            {truongMsg && <span className="text-sm text-gray-600">{truongMsg}</span>}
+          </div>
+        </div>
         <div className="card space-y-4 p-4">
           <h3 className="font-semibold">Phông lưu trữ</h3>
           <FieldForm fields={phMain} values={phong} readOnly={busy} onChange={(k, v) => setPhong((s) => ({ ...s, [k]: v }))} />

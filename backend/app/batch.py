@@ -266,7 +266,7 @@ class Scans:
 
 
 def create_from_scan(result: dict, chon: list[dict], phong: dict, ho_so_chung: dict, lo: str,
-                     khong_llm: bool) -> tuple[list[int], list[dict]]:
+                     khong_llm: bool, truong: list[str] | None = None) -> tuple[list[int], list[dict]]:
     """Tạo hàng loạt hồ sơ từ kết quả quét + lựa chọn của người dùng.
 
     chon = [{'i': chỉ số thư mục trong kết quả quét, 'ma_ho_so', 'tieu_de_ho_so', 'files': [chỉ số file]}].
@@ -286,7 +286,8 @@ def create_from_scan(result: dict, chon: list[dict], phong: dict, ho_so_chung: d
             fields = {**ho_so_chung, "ma_ho_so": ma, "tieu_de_ho_so": (c.get("tieu_de_ho_so") or "").strip(),
                       "tep_tin_ho_so": Path(folder["thu_muc"]).name}
             try:
-                hid = db.create_ho_so(phong, fields, conn=conn, lo=lo, thu_muc=folder["thu_muc"], ds_pdf=ds)
+                hid = db.create_ho_so(phong, fields, conn=conn, lo=lo, thu_muc=folder["thu_muc"], ds_pdf=ds,
+                                     truong=truong)
             except ValueError as e:
                 errors.append({"thu_muc": folder["ten"], "loi": str(e)})
                 continue

@@ -1,5 +1,9 @@
 """Tìm / tải / chọn model LLM dạng GGUF (chạy được bằng llama.cpp).
 
+0) Tải model trong danh mục của app (bộ cài dùng cách này; nguồn đầu lỗi thì tự thử nguồn sau):
+    python scripts/download_llm.py --goi nhanh        # mặc định: Qwen3 4B (~2,5 GB)
+    python scripts/download_llm.py --goi chinh_xac    # gpt-oss-20b (~12 GB), chậm hơn nhưng chính xác hơn
+
 1) Tìm các bản GGUF trên Hugging Face (cần mạng):
     python scripts/download_llm.py --search "gemma-4-26B-A4B"
 
@@ -18,8 +22,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.config import LLM_DIR  # noqa: E402
-from app.llm import set_active_model  # noqa: E402
+from app.config import DEFAULT_LLM_KEY, LLM_CATALOG, LLM_DIR  # noqa: E402
+from app.llm import active_model_path, catalog_model_path, set_active_model, should_switch_to_default  # noqa: E402
 
 
 def search(query: str, limit: int) -> None:
@@ -66,9 +70,23 @@ def download(repo: str, filename: str) -> Path:
     return fetch(hf_url(repo, filename), dest)
 
 
+def download_catalog(key: str) -> Path:
+    from app.download import fetch_catalog_model
+
+    have = catalog_model_path(key)
+    if have:
+        print(f"Đã có {have}")
+        return have
+    m = LLM_CATALOG[key]
+    print(f"Model: {m['ten']} (khoảng {m['dung_luong_gb']:g} GB)")
+    print("(mạng ngắt thì app tự thử lại; lỡ tắt cửa sổ thì chạy lại — tải tiếp từ chỗ dở)")
+    return fetch_catalog_model(key)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     g = parser.add_mutually_exclusive_group(required=True)
+    g.add_argument("--goi", choices=list(LLM_CATALOG), help="Tải model trong danh mục của app")
     g.add_argument("--search", help="Từ khóa tìm model GGUF trên Hugging Face")
     g.add_argument("--repo", help="Tên repo trên Hugging Face (dùng kèm --file)")
     g.add_argument("--use", type=Path, help="Dùng file .gguf có sẵn trên máy")
@@ -78,6 +96,25 @@ def main() -> int:
 
     if args.search:
         search(args.search, args.limit)
+        return 0
+
+    if args.goi:
+        from app.download import DownloadError
+
+        try:
+            path = download_catalog(args.goi)
+        except DownloadError as e:
+            print(f"\n!!! {e}")
+            return 1
+        except KeyboardInterrupt:
+            print("\nĐã dừng. Chạy lại sẽ tải tiếp từ chỗ dở.")
+            return 1
+        if args.goi == DEFAULT_LLM_KEY and not should_switch_to_default():
+            print(f"[OK] Đã có {path.name}. Vẫn dùng model bạn đã chọn: {active_model_path().name} "
+                  "(đổi ở trang Cài đặt của app).")
+            return 0
+        set_active_model(path)
+        print(f"[OK] Model đang dùng: {path}  ({path.stat().st_size / 1e9:.1f} GB)")
         return 0
 
     if args.repo:

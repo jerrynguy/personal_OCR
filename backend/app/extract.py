@@ -27,6 +27,7 @@ from app.rules import (
     parse_so_ky_hieu,
 )
 from app.segment import Document
+from app.truong import ai_groups, record_keys, skipped_keys
 from app.tt05 import defaults, inherited_keys
 
 LOW_OCR = 0.80
@@ -65,13 +66,20 @@ LLM_SYSTEM = (
 )
 
 
-def llm_schema(rule: dict) -> dict:
-    props = dict(LLM_BASE)
-    if not rule["ten_loai_tai_lieu"]:
+# nhóm trường người dùng chọn (app/truong.py) -> trường JSON hỏi AI
+AI_PROPS = {"co_quan": ["co_quan"], "trich_yeu": ["trich_yeu"], "tu_khoa": ["tu_khoa"],
+            "nguoi_ky": ["nguoi_ky", "chuc_vu"]}
+
+
+def llm_schema(rule: dict, truong=None) -> dict:
+    """Chỉ hỏi AI các trường người dùng chọn (ít trường -> AI viết ít -> nhanh hơn)."""
+    keys = record_keys(truong)
+    props = {p: LLM_BASE[p] for g in ai_groups(truong) for p in AI_PROPS[g]}
+    if not rule["ten_loai_tai_lieu"] and "ten_loai_tai_lieu" in keys:
         props["ten_loai"] = LLM_FALLBACK["ten_loai"]
-    if not (rule["so_cua_tai_lieu"] and rule["ky_hieu_cua_tai_lieu"]):
+    if not (rule["so_cua_tai_lieu"] and rule["ky_hieu_cua_tai_lieu"]) and "so_cua_tai_lieu" in keys:
         props["so_ky_hieu"] = LLM_FALLBACK["so_ky_hieu"]
-    if not rule["ngay_ban_hanh"]:
+    if not rule["ngay_ban_hanh"] and "ngay_ban_hanh" in keys:
         props["ngay"] = LLM_FALLBACK["ngay"]
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
@@ -127,13 +135,17 @@ def rule_fields(doc: Document) -> dict:
     }
 
 
-def merge(rule: dict, llm: dict | None, ngon_ngu: str) -> tuple[dict, dict, list[str]]:
-    """Gộp kết quả luật + LLM. Trả về (giá trị, nguồn từng trường, cảnh báo)."""
+def merge(rule: dict, llm: dict | None, ngon_ngu: str, truong=None) -> tuple[dict, dict, list[str]]:
+    """Gộp kết quả luật + LLM. Trả về (giá trị, nguồn từng trường, cảnh báo).
+    Trường người dùng không chọn (truong) -> để trống, không cảnh báo."""
     out, src, warn = {}, {}, []
     llm = llm or {}
+    skip = skipped_keys(truong)
 
     def pick(key: str, rule_val: str, llm_val: str, label: str) -> None:
-        if rule_val:
+        if key in skip:
+            out[key], src[key] = "", ""
+        elif rule_val:
             out[key], src[key] = rule_val, "luật"
         elif llm_val:
             out[key], src[key] = llm_val, "LLM"
@@ -156,9 +168,9 @@ def merge(rule: dict, llm: dict | None, ngon_ngu: str) -> tuple[dict, dict, list
     ]:
         val = (llm.get(llm_key) or "").strip()
         out[key], src[key] = val, "LLM" if val else ""
-    if not out["co_quan_ban_hanh"] and rule["_co_quan_tho"]:
+    if not out["co_quan_ban_hanh"] and rule["_co_quan_tho"] and "co_quan_ban_hanh" not in skip:
         out["co_quan_ban_hanh"], src["co_quan_ban_hanh"] = rule["_co_quan_tho"], "luật (chưa chuẩn hóa)"
-    if not out["trich_yeu_noi_dung"]:
+    if not out["trich_yeu_noi_dung"] and "trich_yeu_noi_dung" not in skip:
         warn.append("Không có trích yếu nội dung")
     loai = {key_text(t) for t in TEN_LOAI}
     out["tu_khoa"] = "; ".join(
@@ -171,18 +183,23 @@ def merge(rule: dict, llm: dict | None, ngon_ngu: str) -> tuple[dict, dict, list
 
     for key in ("do_mat", "do_khan", "to_so"):
         out[key], src[key] = rule[key], "luật" if rule[key] else ""
+    for key in skip & out.keys():  # trường không chọn: luôn để trống
+        out[key], src[key] = "", ""
     return out, src, warn
 
 
-def extract_document(doc: Document, llm: LlmClient | None, ho_so: dict, stt: int) -> dict:
-    """Bản ghi tài liệu đầy đủ theo TT05 (+ cột bổ sung, + '_nguon' và '_canh_bao')."""
+def extract_document(doc: Document, llm: LlmClient | None, ho_so: dict, stt: int, truong=None) -> dict:
+    """Bản ghi tài liệu đầy đủ theo TT05 (+ cột bổ sung, + '_nguon' và '_canh_bao').
+    truong: nhóm trường người dùng chọn (app/truong.py); None = đầy đủ. Không chọn trường nào cần AI
+    -> không gọi AI dù có llm."""
     rule = rule_fields(doc)
     llm_out, timings = None, {}
-    if llm is not None:
+    schema = llm_schema(rule, truong)
+    if llm is not None and schema["properties"]:
         llm_out, timings = llm.extract_json(
-            LLM_SYSTEM, document_excerpt(doc, rule), llm_schema(rule), max_tokens=LLM_MAX_TOKENS
+            LLM_SYSTEM, document_excerpt(doc, rule), schema, max_tokens=LLM_MAX_TOKENS
         )
-    values, sources, warnings = merge(rule, llm_out, detect_language(doc))
+    values, sources, warnings = merge(rule, llm_out, detect_language(doc), truong)
 
     rec = defaults("tai_lieu")
     for key in inherited_keys():
@@ -211,6 +228,7 @@ def extract_document(doc: Document, llm: LlmClient | None, ho_so: dict, stt: int
         chuc_vu_nguoi_ky=values["chuc_vu_nguoi_ky"],
         diem_ocr=round(avg, 2),
         can_kiem_tra=" | ".join(warnings),
+        ai_truong=ai_groups(truong) if llm_out is not None else [],
         _nguon=sources,
         _llm_timings={k: timings.get(k) for k in ("prompt_n", "predicted_n", "prompt_ms", "predicted_ms")},
     )

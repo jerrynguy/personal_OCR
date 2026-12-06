@@ -46,10 +46,38 @@ DEFAULT_SPLIT_RATIO = 12.0
 
 
 # ---------------------------------------------------------------- LLM (llama.cpp)
-LLAMA_CPP_DIR = MODELS_DIR / "llama.cpp"  # chứa các bản build: cpu/, vulkan/
+LLAMA_CPP_DIR = MODELS_DIR / "llama.cpp"  # chứa các bản build: cpu/, cuda/, vulkan/
 LLM_DIR = MODELS_DIR / "llm"  # chứa file .gguf
 ACTIVE_LLM_FILE = LLM_DIR / "active.json"  # model đang dùng: {"path": "...gguf"}
-DEFAULT_LLM_NAME = "gpt-oss-20b-MXFP4.gguf"  # model mặc định (đóng gói kèm bộ cài ở Bước 7)
+
+# Các model app biết cách tải. "nguon": (repo Hugging Face, tên file) — thử lần lượt, nguồn đầu lỗi thì
+# dùng nguồn sau. Người dùng vẫn chọn được file .gguf bất kỳ ở trang Cài đặt.
+LLM_CATALOG = {
+    # Mặc định từ bản 2.0 (người dùng chọn 2026-12: ưu tiên tốc độ ~65/35). Không có phần "suy nghĩ" ẩn
+    # như gpt-oss -> viết ít token hơn hẳn; 2,5 GB -> chạy được cả máy 8–16 GB RAM, tải nhanh.
+    "nhanh": {
+        "ten": "Nhanh — Qwen3 4B Instruct 2507",
+        "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "nguon": [
+            ("lmstudio-community/Qwen3-4B-Instruct-2507-GGUF", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),
+            ("unsloth/Qwen3-4B-Instruct-2507-GGUF", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),
+        ],
+        "dung_luong_gb": 2.5,
+        "ram_toi_thieu": 8,
+    },
+    # Mặc định đến bản 1.x: đọc chính xác hơn một chút nhưng chậm hơn 2–3 lần trên CPU.
+    "chinh_xac": {
+        "ten": "Chính xác hơn — gpt-oss 20B",
+        "file": "gpt-oss-20b-MXFP4.gguf",
+        "nguon": [("lmstudio-community/gpt-oss-20b-GGUF", "gpt-oss-20b-MXFP4.gguf")],
+        "dung_luong_gb": 12.1,
+        "ram_toi_thieu": 24,
+    },
+}
+DEFAULT_LLM_KEY = "nhanh"
+DEFAULT_LLM_NAME = LLM_CATALOG[DEFAULT_LLM_KEY]["file"]  # model mặc định
+# Model mặc định của các bản cũ: máy đang dùng nó mà chưa tự chọn model khác -> bộ cài chuyển sang model mới.
+OLD_DEFAULT_LLM_NAMES = ("gpt-oss-20b-MXFP4.gguf",)
 LLM_CTX = 8192  # độ dài ngữ cảnh (token): đủ cho văn bản vài trang + schema
 LOGS_DIR = DATA_DIR / "logs"
 
