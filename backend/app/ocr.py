@@ -181,7 +181,9 @@ class OcrEngine:
         self._rec = VietOcrRecognizer(rec_model, threads=threads)
         self._split_ratio = split_ratio
         split = f"cắt dòng >{split_ratio:g}x" if split_ratio else "không cắt dòng"
-        self.description = f"{det_model} @{det_side}px + VietOCR {rec_model}, {split}, {threads} luồng"
+        self.device = self._rec.device  # VietOCR chạy trên "cuda" (card NVIDIA) hay "cpu"
+        where = "GPU" if self.device == "cuda" else f"CPU {threads} luồng"
+        self.description = f"{det_model} @{det_side}px + VietOCR {rec_model} ({where}), {split}"
 
     def run(self, image_path: Path) -> OcrPage:
         timings = {}

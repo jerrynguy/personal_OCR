@@ -7,10 +7,34 @@
 App desktop đọc **PDF scan hồ sơ lưu trữ**, OCR bằng **PaddleOCR** (tìm vùng chữ) +
 **VietOCR** (đọc chữ tiếng Việt), trích xuất trường
 dữ liệu theo **Thông tư 05/2025/TT-BNV** (Phông → Hồ sơ → Tài liệu) bằng **LLM chạy
-trong máy** (llama.cpp + Gemma 4), rồi xuất **.xlsx / .csv**.
+trong máy** (llama.cpp + Qwen3 4B, hoặc gpt-oss-20b), rồi xuất **.xlsx / .csv**.
 Toàn bộ chạy offline: không gửi ảnh hay dữ liệu ra internet.
 
 Máy mục tiêu: HP ZBook Firefly G8 (i7-1185G7, 32GB RAM, Intel Iris Xe, Windows).
+
+## Tổng quan trong 1 phút
+
+```
+PDF scan ──► [1] Đọc chữ (OCR) ──► [2] Tách tài liệu ──► [3] Trích xuất ──► [4] Soát ──► [5] Xuất Excel 23 cột
+             PaddleOCR: xoay trang,  người dùng bấm      luật (rules.py):     người dùng    export.py
+             tìm dòng chữ (CPU)      trang đầu từng      tên loại, số, ký     sửa tay, đánh
+             VietOCR: đọc chữ Việt   tài liệu            hiệu, ngày (nhanh)   dấu đã soát
+             (GPU NVIDIA nếu có)     (segment.py)        + AI (llm.py) chỉ cho
+             ocr.py, vietocr_rec.py                      các trường ĐƯỢC CHỌN (truong.py)
+```
+
+- **Mỗi hồ sơ** chạy qua `pipeline.run_job` trong **hàng đợi bền** (`jobs.py`, lưu ở CSDL → tắt app vẫn làm tiếp).
+- **Chọn trường cần lấy** (`truong.py`, bản 2.0): gói *Nhanh nhất* (không AI) / *Cơ bản* / *Đầy đủ* / tự chọn, lưu
+  theo hồ sơ (`ho_so.truong`). Trường không chọn: không hỏi AI, để trống, Excel vẫn đủ 23 cột.
+- **Tự nhận diện máy** (`hardware.py`): chọn bản llama.cpp CPU / CUDA / Vulkan, số lớp lên GPU theo VRAM + cỡ model;
+  VietOCR chạy GPU khi có PyTorch bản CUDA (bộ cài tự cài bằng `scripts/cai_gpu.py`).
+- **Model AI** (`config.LLM_CATALOG`): *Nhanh* = Qwen3-4B-Instruct-2507 Q4_K_M (mặc định từ 2.0), *Chính xác hơn* =
+  gpt-oss-20b. Tải được trong app (`model_tai.py`) hoặc bằng bộ cài.
+- **Cài / cập nhật**: `cai-dat.bat` (8 bước, chạy lại được, bỏ qua phần đã có theo mã băm), `cap-nhat.bat`
+  (sao lưu CSDL → thay code, giữ `data/` `models/` `.venv` → chạy lại bộ cài). CSDL tự nâng cấp theo
+  `db.SCHEMA_VERSION`, sao lưu trước khi nâng cấp vào `data/sao-luu/`.
+- **Giao diện** (`frontend/`, Next.js xuất tĩnh): Hồ sơ · Nhập thư mục · Cài đặt.
+- **Kiểm thử không cần model** (`backend/tests/`): OCR giả + AI giả, test API + Playwright.
 
 ## Lộ trình — làm xong bước nào mới sang bước tiếp theo
 
@@ -23,6 +47,7 @@ Máy mục tiêu: HP ZBook Firefly G8 (i7-1185G7, 32GB RAM, Intel Iris Xe, Windo
 | **5** | Backend FastAPI (hàng đợi xử lý, tiến độ, sửa tay, xuất file) | ✅ xong (3 trang / 2 văn bản: 94s trên ZBook) |
 | **6** | Giao diện: hồ sơ, tải PDF, tiến độ, màn soát, tách văn bản, xuất file, model AI, kiểm tra máy | ✅ xong (chờ chạy thử trên Windows) |
 | **6b** | Xử lý hàng loạt: nhập cả thư mục, hàng đợi bền (qua đêm), PDF dài (gợi ý trang đầu, phím tắt), xuất Excel gộp | ✅ xong (thử bằng OCR/AI giả — chờ dữ liệu thật) |
+| **2.0** | Chọn trường cần lấy, model Nhanh (Qwen3 4B), OCR trên GPU NVIDIA, trang Cài đặt, `cap-nhat.bat` | ✅ xong (thử bằng OCR/AI giả — chờ đo trên ZBook, xem mục "Bản 2.0") |
 | 7 | Electron + đóng gói bộ cài Windows | |
 
 ## Cấu trúc thư mục
@@ -51,7 +76,10 @@ personal_OCR/
 │  │  ├─ batch.py           nhập thư mục: quét, gợi ý mã hồ sơ, gợi ý file gộp, tạo hàng loạt, hộp chọn thư mục
 │  │  ├─ pipeline.py        xử lý trọn 1 hồ sơ; giữ ô sửa tay khi xử lý lại
 │  │  ├─ api.py             API cho giao diện (FastAPI), có token
-│  │  ├─ hardware.py        nhận diện CPU / RAM / card đồ họa, chọn cách chạy LLM
+│  │  ├─ hardware.py        nhận diện CPU / RAM / card đồ họa, chọn cách chạy LLM + gợi ý tăng tốc
+│  │  ├─ truong.py          gói trường người dùng chọn lấy (Nhanh nhất / Cơ bản / Đầy đủ / tự chọn)
+│  │  ├─ model_tai.py       tải model AI trong danh mục ngay từ app (nền, có tiến độ)
+│  │  ├─ download.py        tải file lớn: tự thử lại, tải tiếp từ chỗ dở, kiểm tra SHA-256
 │  │  └─ winperf.py         chặn Windows hạ tốc độ tiến trình nền
 │  │  └─ vietocr_configs/   config VietOCR (bản sao, để không phải tải qua mạng)
 │  ├─ tests/              kiểm thử không cần model thật (OCR giả + AI giả) — xem tests/README.md
@@ -61,7 +89,9 @@ personal_OCR/
 │     ├─ step1_ocr_pdf.py     OCR cả file PDF
 │     ├─ bench_ocr.py         so sánh các cấu hình OCR trên 1 trang
 │     ├─ download_llama_cpp.py  tải llama.cpp (llama-server) bản Windows
-│     ├─ download_llm.py        tìm / tải / chọn model GGUF
+│     ├─ download_llm.py        tìm / tải / chọn model GGUF (--goi nhanh | chinh_xac)
+│     ├─ so_sanh_model.py       so tốc độ + độ đúng các model trên tài liệu ĐÃ SOÁT trong app
+│     ├─ cai_gpu.py             cài PyTorch bản CUDA nếu máy có card NVIDIA (bộ cài gọi)
 │     ├─ step2_llm_test.py      kiểm tra LLM: tốc độ + trích xuất thử
 │     ├─ step3_extract_pdf.py   PDF -> từng văn bản -> trường TT05
 │     ├─ step4_export.py        lưu CSDL + xuất Excel / CSV / PDF từng tài liệu
@@ -72,9 +102,12 @@ personal_OCR/
 │  ├─ app/page.js            danh sách hồ sơ (lọc theo lô / trạng thái, phân trang) + hàng đợi + xuất cả lô
 │  ├─ app/nhap/page.js       nhập cả thư mục: bảng xem trước, gợi ý file gộp, tạo hàng loạt
 │  ├─ app/ho-so/page.js      chi tiết hồ sơ: tải PDF, tiến độ, soát tài liệu, thông tin hồ sơ, tách văn bản, xuất
-│  ├─ app/model-ai/page.js   chọn / tải lên model AI
-│  ├─ app/may/page.js        kiểm tra máy
-│  └─ components/            form trường TT05, khung xem ảnh trang (tô sáng chữ)
+│  ├─ app/cai-dat/page.js    Cài đặt: model AI (Nhanh / Chính xác hơn, tải trong app), máy của bạn, nâng cao
+│  └─ components/            form trường TT05, chọn trường cần lấy (FieldPicker), khung xem ảnh trang
+├─ VERSION   số phiên bản (hiện trên giao diện, dùng khi cập nhật)
+├─ cai-dat.bat / tools/cai-dat.ps1     cài đặt (chạy lại được)
+├─ cap-nhat.bat / tools/cap-nhat.ps1   cập nhật lên bản mới (GitHub hoặc ZIP từ USB)
+├─ mo-app.bat                          mở app
 ├─ models/   (tự tạo, không commit)  model OCR + LLM
 └─ data/     (tự tạo, không commit)  ảnh, kết quả — có thể chứa tài liệu mật
 ```
@@ -173,7 +206,11 @@ theo bố cục, 2 cột tiêu đề cách nhau bằng `|`), `.ocr.json` (toạ 
 
 ---
 
-## Bước 2 — LLM offline (llama.cpp + Gemma 4)
+## Bước 2 — LLM offline (llama.cpp)
+
+> **Từ bản 2.0:** model mặc định là **Qwen3-4B-Instruct-2507 Q4_K_M** (~2,5 GB), tải bằng
+> `python scripts\download_llm.py --goi nhanh` (bản chính xác hơn: `--goi chinh_xac` = gpt-oss-20b) hoặc trong
+> trang Cài đặt của app. Phần dưới là ghi chép khi làm bước 2 (lúc đó dùng gpt-oss-20b / dự định Gemma 4).
 
 LLM chạy bằng **llama.cpp** (`llama-server.exe`), chỉ nghe trên `127.0.0.1` với khóa API
 ngẫu nhiên mỗi lần chạy. Output bị **ép đúng JSON schema** (llama.cpp chuyển schema thành
@@ -391,13 +428,18 @@ Xem danh sách API: mở `http://127.0.0.1:8765/docs` trong trình duyệt (ch�
 
 App **không ghép cứng cấu hình theo một máy**. Khi chạy, nó dò phần cứng và tự chọn:
 
-| Máy | LLM chạy bằng | Model |
+| Máy | LLM chạy bằng | Đọc chữ (VietOCR) |
 |---|---|---|
-| Có card NVIDIA, VRAM đủ (vd. RTX 4090 24 GB) | llama.cpp **CUDA**, toàn bộ trên GPU | lớn |
-| Card NVIDIA VRAM ít (vd. RTX 3060 12 GB) | CUDA, phần "chuyên gia" của model MoE ở RAM (`--cpu-moe`) | lớn |
-| Card rời AMD / Intel Arc | llama.cpp **Vulkan** trên GPU | theo RAM |
-| Chỉ GPU tích hợp (Iris Xe, UHD...) | **CPU** (AVX2 / AVX-512) | RAM ≥ 24 GB: lớn, ≥ 12 GB: nhỏ |
-| RAM < 12 GB | CPU — cảnh báo: không đủ RAM cho LLM | nhỏ |
+| Có card NVIDIA, VRAM đủ chứa model (+1 GB) | llama.cpp **CUDA**, toàn bộ trên GPU | **GPU** (PyTorch CUDA) |
+| Card NVIDIA VRAM ít | model MoE (gpt-oss): chuyên gia ở RAM (`--cpu-moe`); model dense (Qwen): CPU | GPU |
+| Card rời AMD / Intel Arc | llama.cpp **Vulkan** trên GPU | CPU |
+| Chỉ GPU tích hợp (Iris Xe, UHD...) | **CPU** (AVX2 / AVX-512) | CPU |
+| RAM < 8 GB | CPU — cảnh báo: có thể không chạy được AI | CPU |
+
+Model mặc định ở mọi máy là bản **Nhanh** (2,5 GB). Máy RAM ≥ 24 GB (hoặc VRAM ≥ 13 GB) được gợi ý thêm bản
+**Chính xác hơn** ở trang Cài đặt. PaddleOCR (tìm vùng chữ) luôn chạy CPU. Ép VietOCR chạy CPU:
+biến môi trường `SOHOA_OCR_DEVICE=cpu`. Trang Cài đặt / nhãn "Có cách chạy nhanh hơn" báo khi máy có card mà
+chưa cài bản dùng card (`hardware.suggestions`).
 
 Bản phù hợp chưa được cài thì tự lùi về bản CPU (vẫn chạy, chỉ chậm hơn). Có thể ghi đè trong
 `models\llm\active.json` bằng các khóa `variant`, `gpu_layers`, `extra_args`.
@@ -405,6 +447,7 @@ Bản phù hợp chưa được cài thì tự lùi về bản CPU (vẫn chạy
 ```powershell
 python scripts\kiem_tra_may.py                 # xem app nhận diện máy thế nào, còn thiếu gì
 python scripts\download_llama_cpp.py --auto    # tải đúng bản llama.cpp cho máy này (+ bản CPU dự phòng)
+python scripts\cai_gpu.py                      # máy có card NVIDIA: PyTorch bản CUDA cho VietOCR
 ```
 
 Bản cài đặt `.exe` (Bước 7) sẽ đóng gói sẵn cả 3 bản llama.cpp (CPU, CUDA, Vulkan), model OCR
@@ -538,3 +581,40 @@ chỉ dùng trong app để nhập một lần các giá trị chung.
 
 **OCR + AI đọc được từ ảnh scan: 8 cột** (4–10, 14). 4 cột tự tính/tự đếm. 7 cột không có trên
 văn bản nên nhập một lần cho cả hồ sơ. 4 cột nhập tay hoặc để trống.
+
+---
+
+## Bản 2.0 — dễ dùng hơn, nhanh hơn (2026-12)
+
+### Người dùng yêu cầu / chốt
+
+1. Dễ hiểu cho người không rành công nghệ; **cho chọn trường cần lấy** để nhanh hơn. Trường không chọn →
+   **để trống cột** (Excel vẫn đủ 23 cột).
+2. Model nhanh hơn, ưu tiên tốc độ ~65/35 so với độ chính xác → **Qwen3-4B-Instruct-2507** (Q4_K_M, ~2,5 GB).
+3. Tự nhận cấu hình máy, có GPU thì dùng.
+4. Máy đã cài bản cũ cập nhật thế nào → `cap-nhat.bat`.
+
+### Đã làm
+
+- `app/truong.py` + cột `ho_so.truong` (CSDL v4): `extract.llm_schema` chỉ hỏi AI các trường được chọn; không
+  trường nào cần AI → `ai_trang_thai = "khong_can"`, không gọi AI. Mỗi tài liệu lưu `ai_truong` (nhóm AI đã đọc)
+  → chọn thêm trường sau thì "Chạy AI phần còn thiếu" chỉ chạy lại hồ sơ cần (`truong.doc_ai_done`).
+- `config.LLM_CATALOG`: `nhanh` (Qwen3 4B, nguồn lmstudio-community → unsloth dự phòng), `chinh_xac` (gpt-oss-20b).
+  `active.json` thêm `tu_chon`: người dùng tự chọn model trong app thì bộ cài không tự đổi; máy cài bản cũ
+  (active = gpt-oss do bộ cài đặt) → bộ cài tải Qwen và chuyển sang.
+- `hardware.fit_gpu`: số lớp lên GPU theo VRAM + cỡ file model; `vietocr_rec.pick_device` (cuda khi có, chạy thử,
+  lỗi thì CPU); `scripts/cai_gpu.py` chọn bản CUDA của PyTorch ≤ bản driver hỗ trợ (nvidia-smi).
+- Bộ cài 8 bước, bỏ qua `pip install` / `npm run build` nếu `requirements.txt` / mã giao diện không đổi (mã băm
+  lưu ở `backend/.venv/.da_cai_thu_vien`, `frontend/out/.da_dung`).
+- `cap-nhat.bat` → `tools/cap-nhat.ps1` (chạy từ bản chép ở %TEMP%): sao lưu CSDL, lấy ZIP (kéo thả / cạnh file /
+  GitHub) hoặc `git pull`, robocopy /MIR các thư mục code (trừ node_modules, out, .next), chạy `cai-dat.ps1 -KhongDung`.
+- Giao diện: thanh trên còn Hồ sơ · Nhập thư mục · Cài đặt (gộp Model AI + Kiểm tra máy); số phiên bản; nhãn
+  "Có cách chạy nhanh hơn"; hướng dẫn 4 bước ở trang đầu khi chưa có hồ sơ.
+
+### Chưa kiểm chứng (môi trường cloud không tải được model, không có Windows)
+
+- Tên repo / file Qwen trên Hugging Face (có nguồn dự phòng; sai thì sửa `LLM_CATALOG`).
+- Tốc độ + độ đúng thật của Qwen3 4B so với gpt-oss trên ZBook → chạy `python scripts\so_sanh_model.py` sau khi
+  đã soát vài chục tài liệu (cần cả 2 model trên máy).
+- `cai_gpu.py` trên máy có card NVIDIA; `cap-nhat.ps1` và bộ cài mới trên Windows thật.
+

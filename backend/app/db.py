@@ -101,6 +101,8 @@ def connect(db_path: Path | None = None):
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA_SQL)
     version = conn.execute("PRAGMA user_version").fetchone()[0] or 1
+    if version < SCHEMA_VERSION:
+        _backup_before_upgrade(conn, db_path, version)
     for v in range(version + 1, SCHEMA_VERSION + 1):
         for sql in MIGRATIONS[v]:
             try:
@@ -114,6 +116,18 @@ def connect(db_path: Path | None = None):
         conn.commit()
     finally:
         conn.close()
+
+
+def _backup_before_upgrade(conn, db_path: Path, version: int) -> None:
+    """Bản cập nhật cần nâng cấp CSDL -> sao lưu trước vào data/sao-luu/ (lỗi thì khôi phục được bằng tay:
+    đóng app, chép file sao lưu đè lên data/sohoa.db). CSDL mới tạo (chưa có hồ sơ) thì không cần."""
+    if not conn.execute("SELECT 1 FROM ho_so LIMIT 1").fetchone():
+        return
+    folder = db_path.parent / "sao-luu"
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{db_path.stem}_truoc_nang_cap_v{version}_{datetime.now():%Y%m%d_%H%M%S}.db"
+    with sqlite3.connect(dest) as out:
+        conn.backup(out)
 
 
 def _upsert_phong(conn, phong: dict) -> int | None:

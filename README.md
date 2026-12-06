@@ -11,6 +11,17 @@ Phần mềm giúp **số hóa hồ sơ lưu trữ** trên máy tính của bạ
 > 🔒 **Chạy hoàn toàn trên máy của bạn, không cần Internet khi dùng.** Tài liệu (kể cả tài liệu mật)
 > không bao giờ bị gửi ra ngoài. Chỉ lần **cài đặt đầu tiên** mới cần mạng để tải phần mềm và model.
 
+### ⚡ Bắt đầu nhanh
+
+| Việc | Làm gì |
+|---|---|
+| **Cài lần đầu** | Tải ZIP, giải nén, bấm đúp **`cai-dat.bat`**, chờ chữ **CÀI ĐẶT XONG** ([mục 2](#2-cài-đặt-làm-một-lần)) |
+| **Mở phần mềm** | Bấm đúp **`mo-app.bat`** → trình duyệt tự mở ([mục 3](#3-mở-phần-mềm)) |
+| **Làm 1 hồ sơ** | Kéo file PDF vào → chọn **thông tin cần lấy** → đánh dấu trang đầu từng tài liệu → **Xử lý** → xem lại → **Excel** ([mục 4](#4-số-hóa-một-hồ-sơ--từng-bước)) |
+| **Làm cả thư mục** | **Nhập thư mục** → chọn thư mục → **Tạo và xếp hàng** → để máy chạy ([mục 5](#5-số-hóa-cả-một-thư-mục-hàng-trăm-file)) |
+| **Muốn nhanh hơn** | Chỉ chọn những thông tin cần (gói **Nhanh nhất** không dùng AI — vài giây mỗi trang) |
+| **Cập nhật bản mới** | Đóng phần mềm, bấm đúp **`cap-nhat.bat`** ([mục 10](#10-cập-nhật-lên-bản-mới)) |
+
 ---
 
 ## Mục lục
@@ -33,11 +44,12 @@ Phần mềm giúp **số hóa hồ sơ lưu trữ** trên máy tính của bạ
 | | Tối thiểu | Nên có |
 |---|---|---|
 | Hệ điều hành | Windows 10 hoặc 11 (64-bit) | Windows 11 |
-| RAM | 16 GB | **32 GB** |
-| Ổ cứng trống | 25 GB | 40 GB |
+| RAM | 8 GB | **16 GB** trở lên |
+| Ổ cứng trống | 15 GB | 30 GB |
 | Mạng Internet | chỉ cần **lúc cài đặt** | |
 
-Máy có **card đồ họa NVIDIA** sẽ chạy nhanh hơn nhiều — phần mềm tự nhận ra và dùng.
+Máy có **card đồ họa NVIDIA** sẽ chạy nhanh hơn nhiều — phần mềm **tự nhận ra lúc cài** và dùng card cho cả
+phần đọc chữ lẫn phần AI. Máy không có card thì chạy bằng CPU, không cần làm gì thêm.
 
 ---
 
@@ -58,8 +70,8 @@ Bạn sẽ có một thư mục, ví dụ `D:\Projects\personal_OCR-main`, bên 
 ### Bước 2.2 — Bấm đúp `cai-dat.bat`
 
 Trong thư mục vừa giải nén, **bấm đúp vào `cai-dat.bat`**. Một cửa sổ đen hiện ra và tự làm hết
-7 bước (cài thư viện, tải model đọc chữ, tải AI…). **Cứ để nó chạy**, lần đầu mất khoảng
-**30–60 phút** tùy mạng. Khi thấy chữ xanh **`CÀI ĐẶT XONG!`** là xong.
+8 bước (cài thư viện, tải model đọc chữ, tự nhận card đồ họa, tải AI…). **Cứ để nó chạy**, lần đầu mất khoảng
+**20–40 phút** tùy mạng. Khi thấy chữ xanh **`CÀI ĐẶT XONG!`** là xong.
 
 Có thể gặp các tình huống sau — đều bình thường:
 
@@ -68,13 +80,10 @@ Có thể gặp các tình huống sau — đều bình thường:
 | Khung xanh **"Windows protected your PC"** | Bấm **More info** → **Run anyway** |
 | Cửa sổ báo **"Đã cài xong phần mềm cần thiết… bấm đúp LẠI cai-dat.bat"** | Máy chưa có Python/Node.js, phần mềm vừa tự cài. **Đóng** cửa sổ, **bấm đúp lại** `cai-dat.bat` |
 | Windows hỏi **"Do you want to allow this app to make changes…"** | Bấm **Yes** |
-| Bước 6 tải **model AI 12 GB** rất lâu | Bình thường, cứ chờ. Đã có model ở máy khác thì xem [Đổi model AI](#đổi-model-ai) |
-| Bước 6 báo **"Mạng bị ngắt…"** rồi tự thử lại | Bình thường, cứ chờ: app tự tải tiếp từ chỗ dở |
-| Bước 6 báo **LỖI** và dừng | Đọc dòng có `!!!` ngay phía trên chữ LỖI: *mạng bị ngắt nhiều lần* → kiểm tra mạng; *ổ không đủ chỗ* → dọn bớt ổ đĩa hoặc chuyển thư mục app sang ổ D:. Rồi bấm đúp lại `cai-dat.bat` — **phần đã tải được giữ lại**, tải tiếp từ chỗ dở |
-
-> Nếu đã có model `gpt-oss-20b-MXFP4.gguf` (vd. tải bằng LM Studio), có thể bấm đóng cửa sổ khi
-> đến bước 6, mở phần mềm rồi chọn file đó ở mục **Model AI**, sau đó chạy lại `cai-dat.bat` để
-> làm nốt bước 7.
+| Bước 6 (máy có card NVIDIA) tải thêm khoảng **2,5 GB** | Bình thường — để phần đọc chữ chạy trên card. Máy không có card NVIDIA thì bước này bỏ qua ngay |
+| Bước 7 tải **model AI 2,5 GB** | Bình thường, cứ chờ |
+| Bước 7 báo **"Mạng bị ngắt…"** rồi tự thử lại | Bình thường, cứ chờ: app tự tải tiếp từ chỗ dở |
+| Bước 7 báo **LỖI** và dừng | Đọc dòng có `!!!` ngay phía trên chữ LỖI: *mạng bị ngắt nhiều lần* → kiểm tra mạng; *ổ không đủ chỗ* → dọn bớt ổ đĩa hoặc chuyển thư mục app sang ổ D:. Rồi bấm đúp lại `cai-dat.bat` — **phần đã tải được giữ lại**, tải tiếp từ chỗ dở |
 
 ---
 
@@ -85,11 +94,13 @@ Có thể gặp các tình huống sau — đều bình thường:
 3. Một **cửa sổ đen** hiện ra, rồi **trình duyệt tự mở** phần mềm.
 
 - **Đừng đóng cửa sổ đen** khi đang dùng — đóng nó là phần mềm tắt.
-- Lần đầu mở, chờ khoảng **30–60 giây** cho đến khi **góc phải trên cùng** hiện
-  **`OCR: sẵn sàng`** và **`AI: sẵn sàng`** (chữ xanh) như ảnh dưới — lúc đó phần mềm đã sẵn sàng:
+- Lần đầu mở, chờ khoảng **30 giây** cho đến khi **góc phải trên cùng** hiện
+  **`Đọc chữ: sẵn sàng`** và **`AI: sẵn sàng`** (chữ xanh) như ảnh dưới — lúc đó phần mềm đã sẵn sàng:
 
-![Thanh trên cùng: OCR sẵn sàng, AI sẵn sàng](docs/images/00-trang-thai.png)
+![Thanh trên cùng: Đọc chữ sẵn sàng, AI sẵn sàng](docs/images/00-trang-thai.png)
 
+- Nếu góc trên hiện nhãn xanh **"Có cách chạy nhanh hơn"**: bấm vào để xem (thường là máy có card đồ họa mà
+  chưa cài bản dùng card — bấm đúp lại `cai-dat.bat` là xong).
 - Dùng xong: **đóng cửa sổ đen**.
 
 ---
@@ -113,10 +124,25 @@ Có thể gặp các tình huống sau — đều bình thường:
 |---|---|
 | ① | **Mã hồ sơ** — phần mềm lấy sẵn từ tên file, sửa nếu cần |
 | ② | **Tiêu đề hồ sơ** — không bắt buộc, có thể điền sau |
-| ③ | **Thông tin khác** — thời hạn lưu trữ, mức độ tiếp cận, phông… (không bắt buộc) |
-| ④ | Bấm **Tạo và tải lên** |
+| ③ | **Lấy những thông tin nào** — xem bảng dưới. Phần mềm nhớ lựa chọn cho lần sau |
+| ④ | **Thông tin khác** — thời hạn lưu trữ, mức độ tiếp cận, phông… (không bắt buộc) |
+| ⑤ | Bấm **Tạo và tải lên** |
 
-Bấm ③ sẽ hiện thêm các ô dưới đây. Chỉ cần điền **một lần** — lần sau phần mềm **tự nhớ**:
+**Chọn ít thông tin hơn thì nhanh hơn** — không cần lấy hết nếu bạn không dùng:
+
+| Gói | Lấy gì từ văn bản | Tốc độ |
+|---|---|---|
+| **Nhanh nhất** | Tên loại, số, ký hiệu, ngày ban hành | **Không dùng AI** — vài giây mỗi trang |
+| **Cơ bản** | Thêm cơ quan ban hành, trích yếu | AI chỉ đọc 2 thông tin |
+| **Đầy đủ** | Thêm từ khóa, người ký, chức vụ | Chậm nhất |
+| *Tự chọn từng trường* | Tích những ô bạn cần | Tùy số ô chọn |
+
+- Thông tin **không chọn** sẽ **để trống** trong file Excel (file vẫn đủ 23 cột). Các cột lấy từ thông tin
+  chung của hồ sơ (thời hạn, mức độ tiếp cận…) và cột tự tính (mã, số trang…) thì luôn có.
+- Chọn sai cũng không sao: đổi lại được sau, phần mềm chỉ đọc thêm phần còn thiếu
+  (xem [Đổi thông tin cần lấy](#đổi-thông-tin-cần-lấy)).
+
+Bấm ④ sẽ hiện thêm các ô dưới đây. Chỉ cần điền **một lần** — lần sau phần mềm **tự nhớ**:
 
 ![Thông tin khác](docs/images/03-thong-tin-khac.png)
 
@@ -145,8 +171,9 @@ Phần mềm hiện ảnh nhỏ của từng trang. **Bấm vào trang đầu c�
 
 - ① Thanh tiến độ cho biết đang làm gì, còn bao lâu. Bấm **Hủy** nếu muốn dừng.
 - Chỉ **vài giây sau**, tên loại, số, ký hiệu, ngày ban hành đã hiện ra.
-- ② AI đang đọc tiếp cơ quan ban hành, trích yếu, từ khóa, người ký — mỗi tài liệu khoảng
-  **30–60 giây** (máy có card NVIDIA nhanh hơn nhiều).
+- ② AI đang đọc tiếp cơ quan ban hành, trích yếu, từ khóa, người ký (những thông tin bạn đã chọn) — mỗi tài
+  liệu khoảng **10–30 giây** tùy máy và số thông tin chọn (máy có card NVIDIA nhanh hơn nhiều). Gói
+  **Nhanh nhất** không có bước này.
 
 ### Bước 5 — Xem lại và sửa
 
@@ -162,8 +189,8 @@ Khi trạng thái thành **Xong**:
 | ④ | Sửa xong (nếu cần), bấm **Đã soát, sang văn bản tiếp** |
 
 Nhãn nhỏ cạnh tên ô cho biết thông tin lấy từ đâu: **Luật** (đọc theo thể thức văn bản), **AI**,
-**Sửa tay**, **Từ hồ sơ**, **Tự tính**. Các ô ít khi cần sửa (mã lưu trữ, số trang…) nằm trong mục
-**Thông tin quản lý** ở cuối, bấm để mở.
+**Sửa tay**, **Từ hồ sơ**, **Tự tính**. Các ô ít khi cần sửa (mã lưu trữ, số trang…) và các thông tin
+bạn **không chọn lấy** nằm trong mục **Thông tin quản lý** ở cuối, bấm để mở (vẫn điền tay được).
 
 ### Bước 6 — Xuất file
 
@@ -221,8 +248,11 @@ Kéo xuống cuối bảng:
 |---|---|
 | ① | **Tên lô** — để sau này lọc và xuất Excel cả lô (mặc định là tên thư mục bạn chọn) |
 | ② | **Thông tin chung** cho mọi hồ sơ trong lô: thời hạn lưu trữ, mức độ tiếp cận, phông… (nhớ theo lần trước) |
-| ③ | **Bỏ qua AI cho nhanh** — chỉ đọc tên loại, số, ký hiệu, ngày (vài giây mỗi trang). Cơ quan ban hành, trích yếu, từ khóa để trống; chạy AI bổ sung sau được |
+| ③ | **Lấy những thông tin nào** — như [Bước 2 ở mục 4](#bước-2--đặt-mã-hồ-sơ), áp dụng cho cả lô. Với lô lớn, chọn **Nhanh nhất** hoặc **Cơ bản** sẽ xong sớm hơn nhiều |
 | ④ | **Tạo … hồ sơ và xếp hàng xử lý** |
+
+Ô **Để AI chạy sau** (ngay trên nút ④): lần này chỉ đọc tên loại, số, ký hiệu, ngày cho nhanh; phần AI chạy bổ
+sung sau bằng nút **Chạy AI phần còn thiếu** (vd. để máy chạy qua đêm).
 
 ### Bước 3 — Để máy chạy (có thể qua đêm)
 
@@ -236,7 +266,7 @@ App xử lý **lần lượt từng hồ sơ** ở nền. Xem tiến độ ở t
 | ② | Chọn **lô** để chỉ xem hồ sơ của lô đó (còn lọc được theo trạng thái, tìm theo mã) |
 | ③ | **Excel gộp (1 file)** — mọi tài liệu của các hồ sơ đang lọc (hoặc đang tích) trong **1 file**, xếp theo hồ sơ |
 | ④ | **Mỗi hồ sơ 1 file Excel** — file `.zip` chứa riêng file Excel của từng hồ sơ |
-| ⑤ | **Chạy AI phần còn thiếu** — cho lô đã chạy "bỏ qua AI"; tài liệu AI đã đọc rồi thì giữ nguyên |
+| ⑤ | **Chạy AI phần còn thiếu** — cho lô đã chọn "Để AI chạy sau", hoặc sau khi chọn thêm thông tin cần lấy; tài liệu AI đã đọc rồi thì giữ nguyên |
 
 - **Nhớ cắm sạc.** Khi còn hồ sơ chờ, app tự giữ máy **không ngủ** (màn hình vẫn tắt được bình thường).
 - **Tắt app giữa chừng** (kể cả mất điện): lần mở sau app **tự làm tiếp** từ hồ sơ đang dở.
@@ -272,7 +302,8 @@ không mất công). Xong, app **gợi ý** những trang có vẻ là trang đ�
 
 ## 7. File Excel xuất ra có gì
 
-Mỗi tài liệu là **một dòng**, gồm **23 cột** đúng thứ tự và tên trong Thông tư 05/2025/TT-BNV:
+Mỗi tài liệu là **một dòng**, gồm **23 cột** đúng thứ tự và tên trong Thông tư 05/2025/TT-BNV.
+Cột "đọc từ văn bản" mà bạn **không chọn lấy** thì để trống (vẫn đủ 23 cột):
 
 | # | Cột | Lấy từ đâu |
 |---|---|---|
@@ -323,29 +354,28 @@ xuống mọi tài liệu (trừ ô bạn đã sửa tay).
 Nếu tách sai: mở tab **Tách văn bản**, bấm lại các trang đầu, rồi bấm **Áp dụng và xử lý lại**.
 Những tài liệu không đổi vẫn giữ nguyên phần bạn đã sửa và dấu "đã soát".
 
-### Đổi model AI
+### Đổi thông tin cần lấy
 
-Bấm **Model AI** ở thanh trên cùng.
+Trong hồ sơ, mở tab **Thông tin hồ sơ** → khung **Lấy những thông tin nào từ văn bản?** → chọn lại → **Lưu lựa
+chọn**. Nếu bạn chọn thêm thông tin cần AI đọc, phần mềm tự xếp hàng để AI **chỉ đọc phần còn thiếu** (ô đã sửa
+tay được giữ nguyên). Ở đầu mỗi hồ sơ có nhãn nhỏ **"Lấy: …"** cho biết hồ sơ đang lấy gói nào.
 
-![Model AI](docs/images/10-model-ai.png)
+### Cài đặt (model AI, máy của bạn)
 
-| Số | Dùng khi |
+Bấm **Cài đặt** ở thanh trên cùng. Ảnh dưới chụp trên máy thử — máy bạn sẽ hiện thông số khác.
+
+![Cài đặt](docs/images/10-cai-dat.png)
+
+| Số | Ý nghĩa |
 |---|---|
-| ① | **Về mặc định** — quay về model `gpt-oss-20b-MXFP4.gguf` |
-| ② | **Dùng file có sẵn trên máy** — dán đường dẫn tới file `.gguf` (vd. model tải bằng LM Studio). Không sao chép, không tốn thêm ổ cứng |
-| ③ | **Tải file model lên** — chép file `.gguf` (vd. từ USB) vào phần mềm |
+| ① | **Model AI**. **Nhanh** (mặc định, 2,5 GB) hoặc **Chính xác hơn** (12 GB, chậm hơn 2–3 lần, cần máy RAM từ 24 GB). Model chưa có trên máy thì bấm **Tải về** (cần mạng) — tải xong phần mềm tự dùng. Có rồi thì bấm **Dùng model này** |
+| ② | **Máy của bạn**: phần mềm nhận ra CPU, RAM, card đồ họa và đang chạy AI / đọc chữ bằng CPU hay bằng card |
+| ③ | **Nâng cao**: dùng một file model `.gguf` khác có sẵn trên máy (dán đường dẫn) hoặc chép từ USB vào |
 
-Khi đổi, phần mềm nạp thử ngay. Model không chạy được thì phần mềm **tự quay về model cũ** và báo lỗi.
+Khi đổi model, phần mềm nạp thử ngay. Model không chạy được thì phần mềm **tự quay về model cũ** và báo lỗi.
 
 > Cách lấy đường dẫn một file: trong File Explorer, **giữ Shift + bấm chuột phải** vào file →
-> **Copy as path**, rồi dán vào ô ②.
-
-### Kiểm tra máy
-
-Bấm **Kiểm tra máy** để xem phần mềm nhận ra máy bạn thế nào (CPU, RAM, card đồ họa) và đang chạy AI
-bằng cách nào. Ảnh dưới chụp trên máy thử — máy bạn sẽ hiện thông số khác.
-
-![Kiểm tra máy](docs/images/11-kiem-tra-may.png)
+> **Copy as path**.
 
 ---
 
@@ -356,7 +386,7 @@ bằng cách nào. Ảnh dưới chụp trên máy thử — máy bạn sẽ hi�
 | Chạy **rất chậm** | Cắm sạc. Vào **Settings → System → Power & battery**: tắt **Battery saver**, đặt **Power mode = Best performance**. Tắt bớt phần mềm nặng khác (LM Studio, game…) |
 | Góc trên báo **"Mất kết nối backend"** | Cửa sổ đen đã bị đóng → bấm đúp lại `mo-app.bat` |
 | Cửa sổ đen báo **address already in use** / **10048** | Phần mềm đang mở sẵn ở một cửa sổ đen khác → dùng cửa sổ đó, hoặc đóng hết rồi mở lại |
-| **"AI: lỗi"** ở góc trên | Vào **Model AI** → bấm **Về mặc định**. Vẫn lỗi thì xem dòng lỗi màu đỏ ở trang đó |
+| **"AI: lỗi"** ở góc trên | Vào **Cài đặt** → ở model **Nhanh** bấm **Dùng model này** (hoặc **Tải về** nếu chưa có). Vẫn lỗi thì xem dòng lỗi màu đỏ ở trang đó |
 | Cảnh báo **"ảnh scan độ phân giải thấp"** | Scan lại tài liệu ở mức **300 DPI** để đọc chính xác hơn |
 | Chữ đọc sai nhiều | Kiểm tra bản scan có rõ, thẳng không. Sửa trực tiếp ở màn soát |
 | `mo-app.bat` báo **"Chưa cài đặt app"** | Bấm đúp `cai-dat.bat` trước |
@@ -378,14 +408,34 @@ Máy không có công cụ cài tự động (winget) thì cài tay:
 
 ## 10. Cập nhật lên bản mới
 
-1. Đóng cửa sổ đen (nếu phần mềm đang mở).
-2. Tải ZIP bản mới như [Bước 2.1](#bước-21--tải-phần-mềm-về-máy) và giải nén **đè lên** thư mục cũ
-   (chọn **Replace** khi Windows hỏi). Dữ liệu hồ sơ và model **không bị mất** — chúng nằm trong
-   thư mục `data` và `models`, bản ZIP không có hai thư mục này.
-3. Bấm đúp `cai-dat.bat` (phần nào đã có sẽ được bỏ qua, chỉ mất vài phút).
-4. Lần mở đầu tiên sau khi cập nhật, app tự nâng cấp dữ liệu cũ — các hồ sơ đã làm vẫn còn nguyên.
+### Từ bản 2.0 trở đi: bấm đúp `cap-nhat.bat`
 
-> Người dùng Git: thay bước 2 bằng `git pull` trong thư mục phần mềm.
+1. **Đóng cửa sổ đen** (nếu phần mềm đang mở). Hồ sơ đang xử lý dở không sao — mở lại sẽ tự làm tiếp.
+2. Trong thư mục phần mềm, **bấm đúp `cap-nhat.bat`**. Phần mềm tự:
+   - **sao lưu dữ liệu** vào `data\sao-luu\` (phòng khi cần quay lại),
+   - tải bản mới từ GitHub và thay phần mềm — **không đụng** tới hồ sơ (`data`), model (`models`),
+   - cài **chỉ phần thay đổi** (thường vài phút).
+3. Thấy chữ **CẬP NHẬT XONG** là xong. Bấm đúp `mo-app.bat` như thường. Lần mở đầu, phần mềm tự nâng cấp dữ
+   liệu cũ — các hồ sơ đã làm vẫn còn nguyên. Số phiên bản hiện cạnh tên phần mềm ở góc trên bên trái.
+
+**Máy không có mạng:** ở máy có mạng, tải ZIP bản mới như [Bước 2.1](#bước-21--tải-phần-mềm-về-máy) (không cần
+giải nén), chép file ZIP sang máy kia bằng USB, rồi **kéo thả file ZIP vào `cap-nhat.bat`** (hoặc đặt file ZIP
+cạnh `cap-nhat.bat` rồi bấm đúp — phần mềm sẽ hỏi dùng file đó).
+
+### Máy đang dùng bản cũ (chưa có `cap-nhat.bat`)
+
+Chỉ lần này làm theo cách cũ, những lần sau dùng `cap-nhat.bat`:
+
+1. Đóng cửa sổ đen.
+2. Tải ZIP bản mới như [Bước 2.1](#bước-21--tải-phần-mềm-về-máy) và giải nén **đè lên** thư mục cũ
+   (chọn **Replace** khi Windows hỏi). Dữ liệu hồ sơ và model **không bị mất** — chúng nằm trong thư mục
+   `data` và `models`, bản ZIP không có hai thư mục này.
+3. Bấm đúp `cai-dat.bat`. Bản 2.0 sẽ **tải thêm model AI Nhanh (2,5 GB)** và tự chuyển sang dùng nó; model cũ
+   `gpt-oss-20b` vẫn giữ trên máy — muốn dùng lại thì vào **Cài đặt** → **Chính xác hơn** → **Dùng model này**.
+   Không dùng nữa thì bấm **Xóa khỏi máy** ở khung đó để lấy lại 12 GB ổ đĩa. (Nếu trước đây bạn đã tự chọn
+   một model khác trong phần mềm, phần mềm giữ nguyên lựa chọn đó.)
+
+> Người dùng Git: `cap-nhat.bat` tự chạy `git pull` khi thư mục là bản git.
 
 ---
 

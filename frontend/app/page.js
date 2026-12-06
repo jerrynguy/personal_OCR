@@ -151,17 +151,25 @@ export default function HomePage() {
         <DropZone onFile={setNewFile} compact title="Kéo thả 1 file PDF vào đây để tạo hồ sơ mới" />
       ) : (
         data && (
-          <div className="grid gap-3 md:grid-cols-2">
-            <DropZone onFile={setNewFile} title="Kéo thả 1 file PDF scan của hồ sơ vào đây" />
-            <Link
-              href="/nhap/"
-              className="card flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-300 p-14 text-center hover:border-blue-400 hover:bg-blue-50/40"
-            >
-              <FolderInput size={34} className="text-blue-700" />
-              <div className="font-medium">Nhập cả một thư mục hàng trăm file đã số hóa</div>
-              <div className="text-sm text-gray-500">mỗi thư mục con = 1 hồ sơ, mỗi file PDF = 1 tài liệu</div>
-            </Link>
-          </div>
+          <>
+            <ol className="card flex flex-wrap gap-x-6 gap-y-1 p-3 text-sm text-gray-700">
+              <li><b className="text-blue-700">①</b> Đưa file PDF (hoặc cả thư mục) vào</li>
+              <li><b className="text-blue-700">②</b> Chọn thông tin cần lấy, đánh dấu trang đầu từng tài liệu</li>
+              <li><b className="text-blue-700">③</b> Chờ app đọc, xem lại, sửa nếu cần</li>
+              <li><b className="text-blue-700">④</b> Xuất file Excel 23 cột</li>
+            </ol>
+            <div className="grid gap-3 md:grid-cols-2">
+              <DropZone onFile={setNewFile} title="Kéo thả 1 file PDF scan của hồ sơ vào đây" />
+              <Link
+                href="/nhap/"
+                className="card flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-300 p-14 text-center hover:border-blue-400 hover:bg-blue-50/40"
+              >
+                <FolderInput size={34} className="text-blue-700" />
+                <div className="font-medium">Nhập cả một thư mục hàng trăm file đã số hóa</div>
+                <div className="text-sm text-gray-500">mỗi thư mục con = 1 hồ sơ, mỗi file PDF = 1 tài liệu</div>
+              </Link>
+            </div>
+          </>
         )
       )}
 

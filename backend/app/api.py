@@ -56,6 +56,7 @@ from fastapi.staticfiles import StaticFiles
 from app import batch, db
 from app.config import (
     ACTIVE_LLM_FILE,
+    APP_VERSION,
     DATA_DIR,
     DEFAULT_LLM_KEY,
     DEFAULT_LLM_NAME,
@@ -67,6 +68,7 @@ from app.config import (
     paddle_model_dir,
     vietocr_weights_path,
 )
+from app.hardware import suggestions
 from app.export import export_csv, export_xlsx, write_xlsx
 from app.jobs import JobQueue
 from app.model_tai import ModelDownloads
@@ -224,6 +226,9 @@ def create_app(token: str | None = None, dev: bool = False, ocr_factory=None,
             "phan_cung": hardware_profile()[0],
             "khuyen_nghi": hardware_profile()[1],
             "llama_cpp_da_cai": installed_variants(),
+            "ocr_thiet_bi": getattr(ocr._engine, "device", "") if ocr.loaded else "",
+            "goi_y": suggestions(hardware_profile()[1], installed_variants()),
+            "phien_ban": APP_VERSION,
             "llm_cau_hinh": resolve_runtime() if installed_variants() else None,
             "hang_doi": {k: q[k] for k in ("tam_dung", "dang_chay", "so_cho", "uoc_tinh_giay")},
         }

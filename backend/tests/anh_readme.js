@@ -1,6 +1,6 @@
 // Ảnh chụp màn hình có đánh số ①②… cho README (cùng kiểu ảnh cũ: viền hồng + số trong vòng tròn đỏ).
 // Cần server_gia.py đang chạy ở cổng 8765 với data TRỐNG (vd. giây OCR 0.25, giây AI 1.0):
-//     node tests/anh_readme.js <thư mục dữ liệu thử>      -> ghi đè docs/images/12..16-*.png
+//     node tests/anh_readme.js <thư mục dữ liệu thử>      -> ghi đè docs/images/00, 02, 10, 12..16-*.png
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -57,6 +57,26 @@ async function annotate(page, marks) {
     await page.screenshot({ path: path.join(OUT, name), clip: { x: 0, y: 0, width: 1440, height: clipH } });
   };
 
+  // ---------------------------------------------------------------- tạo hồ sơ (chọn trường cần lấy)
+  await page.goto(BASE + '/');
+  await page.waitForTimeout(800);
+  await page.setInputFiles('input[type=file]', path.join(SRC, 'ho_so_dai.pdf'));
+  await page.getByText('Lấy những thông tin nào từ văn bản?').waitFor();
+  await page.waitForTimeout(500);
+  await annotate(page, [
+    [{ css: '.max-w-xl input.input' }, '1', 0],
+    [{ css: '.max-w-xl textarea' }, '2', 0],
+    [{ css: 'div.label', text: 'Lấy những thông tin nào', up: 1 }, '3'],
+    [{ css: 'button', text: 'Thông tin khác' }, '4'],
+    [{ css: 'button', text: 'Tạo và tải lên' }, '5'],
+  ]);
+  {
+    const box = await page.locator('.card.w-full.max-w-xl').boundingBox();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, '02-tao-ho-so.png'), clip: { x: box.x - 20, y: box.y - 20, width: box.width + 40, height: box.height + 40 } });
+  }
+  await page.getByRole('button', { name: 'Hủy' }).click();
+
   // ---------------------------------------------------------------- nhập thư mục
   await page.goto(BASE + '/nhap/');
   await page.getByPlaceholder('D:\\Số hóa\\Đà Lạt 1L').fill(path.join(SRC, 'Đà Lạt 1L'));
@@ -81,7 +101,7 @@ async function annotate(page, marks) {
   await annotate(page, [
     [{ css: 'input.input', }, '1', 0],
     [{ css: 'summary', text: 'Thông tin chung cho mọi hồ sơ' }, '2'],
-    [{ css: 'label', text: 'Bỏ qua AI cho nhanh' }, '3'],
+    [{ css: 'div.label', text: 'Lấy những thông tin nào', up: 1 }, '3'],
     [{ css: 'button', text: 'Tạo 7 hồ sơ' }, '4'],
   ]);
   // ô số 1 là "Tên lô": đánh lại đúng ô
@@ -97,7 +117,7 @@ async function annotate(page, marks) {
   });
   await page.waitForTimeout(600);
   const h = await page.evaluate(() => document.body.scrollHeight);
-  await page.screenshot({ path: path.join(OUT, '13-nhap-tao.png'), fullPage: true, clip: { x: 0, y: top, width: 1440, height: Math.min(330, h - top) } });
+  await page.screenshot({ path: path.join(OUT, '13-nhap-tao.png'), fullPage: true, clip: { x: 0, y: top, width: 1440, height: Math.min(560, h - top) } });
 
   await page.getByRole('button', { name: /Tạo 7 hồ sơ/ }).click();
   await page.getByText('Đã tạo 7 hồ sơ').waitFor();
@@ -156,6 +176,39 @@ async function annotate(page, marks) {
     s.style.outline = '';
   });
   await shot('16-file-dai-goi-y.png', 760);
+
+  // ---------------------------------------------------------------- thanh trạng thái + Cài đặt
+  // Máy thử không có model thật: giả trạng thái của một máy đã cài đủ (CPU, model Nhanh) cho ảnh dễ hiểu
+  const patch = (url, fn) =>
+    page.route(url, async (route) => {
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: fn(await res.json()) });
+    });
+  await patch('**/api/llm', (j) => ({
+    ...j,
+    dang_dung: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
+    ram_gb: 31.7,
+    danh_muc: j.danh_muc.map((m) => (m.goi === 'nhanh' ? { ...m, co_file: true, dang_dung: true } : m)),
+  }));
+  await patch('**/api/he-thong', (j) => ({
+    ...j,
+    llama_cpp_da_cai: ['cpu'],
+    llm_cau_hinh: { variant: 'cpu', gpu_layers: 0, extra_args: [], ghi_chu: '' },
+    ocr_thiet_bi: 'cpu',
+    model_ocr: Object.fromEntries(Object.keys(j.model_ocr).map((k) => [k, true])),
+    phan_cung: { ...j.phan_cung, cpu: '11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz', ram_gb: 31.7,
+      gpu: [{ ten: 'Intel(R) Iris(R) Xe Graphics', hang: 'intel', vram_gb: null, tich_hop: true }] },
+  }));
+  await page.goto(BASE + '/cai-dat/');
+  await page.getByText('Máy của bạn').waitFor();
+  await page.waitForTimeout(5000); // chờ thanh trên cùng cập nhật trạng thái
+  await page.screenshot({ path: path.join(OUT, '00-trang-thai.png'), clip: { x: 1040, y: 0, width: 400, height: 52 } });
+  await annotate(page, [
+    [{ css: 'h2', text: 'Model AI', up: 1 }, '1'],
+    [{ css: 'h2', text: 'Máy của bạn', up: 1 }, '2'],
+    [{ css: 'summary', text: 'Nâng cao' }, '3'],
+  ]);
+  await shot('10-cai-dat.png', 760);
 
   await browser.close();
   console.log('xong');

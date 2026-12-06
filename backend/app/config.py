@@ -10,6 +10,15 @@ from pathlib import Path
 # thư mục gốc của repo (chứa backend/, frontend/, models/, data/)
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
+def _read_version() -> str:
+    try:
+        return (ROOT_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "?"
+
+
+APP_VERSION = _read_version()  # file VERSION ở gốc repo (hiện trên giao diện, dùng khi cập nhật)
+
 MODELS_DIR = Path(os.environ.get("SOHOA_MODELS_DIR", ROOT_DIR / "models"))
 DATA_DIR = Path(os.environ.get("SOHOA_DATA_DIR", ROOT_DIR / "data"))
 

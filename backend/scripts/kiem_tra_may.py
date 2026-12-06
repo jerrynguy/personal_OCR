@@ -36,7 +36,7 @@ def main() -> int:
     for line in rec["ly_do"]:
         print(f"  - {line}")
     print(f"  - LLM: llama.cpp bản '{rec['llama_variant']}', {rec['gpu_layers']} lớp lên GPU"
-          f" {' '.join(rec['extra_args'])}; {rec['llm_tier_ten']}")
+          f" {' '.join(rec['extra_args'])}; {rec['model_ten']}")
 
     print("\n== Đã cài")
     print(f"  llama.cpp    : {', '.join(installed_variants()) or 'CHƯA CÓ'}")
@@ -54,7 +54,7 @@ def main() -> int:
     if rt["ghi_chu"] or rec["llama_variant"] not in installed_variants():
         todo.append("python scripts/download_llama_cpp.py --auto")
     if not model:
-        todo.append("python scripts/download_llm.py ... (chọn model hạng phù hợp ở trên)")
+        todo.append("python scripts/download_llm.py --goi nhanh")
     if todo:
         print("\n== Nên làm")
         for t in todo:

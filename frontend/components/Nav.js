@@ -3,14 +3,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Archive, Bot, Cpu, FolderInput, FolderOpen, Loader2, Pause } from 'lucide-react';
+import { Archive, FolderInput, FolderOpen, Loader2, Pause, Settings } from 'lucide-react';
 import { api } from '@/lib/api';
 
 const LINKS = [
   { href: '/', label: 'Hồ sơ', icon: FolderOpen },
   { href: '/nhap/', label: 'Nhập thư mục', icon: FolderInput },
-  { href: '/model-ai/', label: 'Model AI', icon: Bot },
-  { href: '/may/', label: 'Kiểm tra máy', icon: Cpu },
+  { href: '/cai-dat/', label: 'Cài đặt', icon: Settings },
 ];
 
 /** Thanh trên cùng + trạng thái OCR / AI (đã nạp sẵn chưa). */
@@ -47,6 +46,7 @@ export default function Nav() {
       <div className="mx-auto flex max-w-[1600px] items-center gap-6 px-4 py-2.5">
         <Link href="/" className="flex items-center gap-2 font-semibold text-blue-800">
           <Archive size={20} /> Số hóa Lưu trữ
+          {sys?.phien_ban && <span className="text-xs font-normal text-gray-400">{sys.phien_ban}</span>}
         </Link>
         <nav className="flex gap-1">
           {LINKS.map(({ href, label, icon: Icon }) => (
@@ -68,7 +68,12 @@ export default function Nav() {
             <>
               {sys.nguon_dien && <span className="badge bg-amber-50 text-amber-800">⚠ {sys.nguon_dien}</span>}
               <QueueBadge q={sys.hang_doi} />
-              <Status ok={sys.ocr_da_nap} label="OCR" />
+              {sys.goi_y?.length > 0 && (
+                <Link href="/cai-dat/" className="badge bg-blue-50 text-blue-700" title={sys.goi_y.join('\n')}>
+                  Có cách chạy nhanh hơn
+                </Link>
+              )}
+              <Status ok={sys.ocr_da_nap} label="Đọc chữ" />
               <Status ok={sys.llm_dang_chay} loading={sys.llm_dang_nap} error={sys.llm_loi} label="AI" />
             </>
           ) : null}
@@ -86,7 +91,7 @@ function Status({ ok, loading, error, label }) {
       : loading
         ? 'bg-blue-50 text-blue-700'
         : 'bg-gray-100 text-gray-500';
-  const text = error ? 'lỗi' : ok ? 'sẵn sàng' : loading ? 'đang nạp…' : 'chưa nạp';
+  const text = error ? 'lỗi' : ok ? 'sẵn sàng' : loading ? 'đang khởi động…' : 'chưa bật';
   return (
     <span className={`badge ${cls}`} title={error || ''}>
       {label}: {text}

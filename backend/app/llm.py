@@ -184,21 +184,32 @@ def installed_variants() -> list[str]:
 
 
 def resolve_runtime(variant: str | None = None, gpu_layers: int | None = None,
-                    extra_args: list[str] | None = None) -> dict:
+                    extra_args: list[str] | None = None, model_path: Path | None = None) -> dict:
     """Chọn bản llama.cpp + số lớp lên GPU. Thứ tự ưu tiên: tham số > active.json > tự dò phần cứng.
-    Bản đề nghị chưa được cài -> lùi về bản CPU (vẫn chạy được, chỉ chậm hơn)."""
+    Bản đề nghị chưa được cài -> lùi về bản CPU (vẫn chạy được, chỉ chậm hơn).
+    Tự dò + card NVIDIA: số lớp lên GPU chỉnh theo cỡ model và VRAM (hardware.fit_gpu)."""
+    from app.hardware import fit_gpu
+
     cfg = _llm_config()
     _hw, rec = hardware_profile()
     chosen = variant or cfg.get("variant") or rec["llama_variant"]
     note = ""
     if chosen not in installed_variants():
-        note = f"Máy hợp với bản '{chosen}' nhưng chưa cài -> tạm dùng bản CPU"
+        note = f"Máy hợp với bản '{chosen}' nhưng chưa cài -> tạm dùng bản CPU (bấm đúp cai-dat.bat để cài)"
         chosen = "cpu"
-    auto = chosen == rec["llama_variant"]
+    auto = chosen == rec["llama_variant"] and gpu_layers is None and "gpu_layers" not in cfg
     if gpu_layers is None:
-        gpu_layers = cfg.get("gpu_layers", rec["gpu_layers"] if auto else (99 if chosen != "cpu" else 0))
+        gpu_layers = cfg.get("gpu_layers", rec["gpu_layers"] if chosen == rec["llama_variant"]
+                             else (99 if chosen != "cpu" else 0))
     if extra_args is None:
-        extra_args = cfg.get("extra_args", rec["extra_args"] if auto else [])
+        extra_args = cfg.get("extra_args", rec["extra_args"] if chosen == rec["llama_variant"] else [])
+    if auto and extra_args == rec["extra_args"]:
+        try:
+            path = model_path or active_model_path()
+            gpu_layers, extra_args, fit_note = fit_gpu(rec, path.stat().st_size / 1e9, path.name)
+            note = note or fit_note
+        except (FileNotFoundError, OSError):
+            pass
     if chosen == "cpu":
         gpu_layers, extra_args = 0, [a for a in extra_args if a != "--cpu-moe"]
     return {"variant": chosen, "gpu_layers": gpu_layers, "extra_args": list(extra_args), "ghi_chu": note}
@@ -221,12 +232,12 @@ class LlamaServer:
         extra_args: list[str] | None = None,
     ):
         """variant / gpu_layers / extra_args = None -> tự chọn theo phần cứng (xem resolve_runtime)."""
-        self.runtime = resolve_runtime(variant, gpu_layers, extra_args)
+        self.model_path = model_path or active_model_path()
+        self.runtime = resolve_runtime(variant, gpu_layers, extra_args, self.model_path)
         variant, gpu_layers, extra_args = (
             self.runtime["variant"], self.runtime["gpu_layers"], self.runtime["extra_args"]
         )
         self.exe = find_llama_server(variant)
-        self.model_path = model_path or active_model_path()
         self.port = _free_port()
         self.api_key = secrets.token_urlsafe(24)
         self.base_url = f"http://127.0.0.1:{self.port}"

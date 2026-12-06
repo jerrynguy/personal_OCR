@@ -1,13 +1,15 @@
 ﻿# Cài đặt "Số hóa Lưu trữ" — KHÔNG chạy file này trực tiếp: bấm đúp cai-dat.bat ở thư mục gốc.
-# Chạy lại bao nhiêu lần cũng được: phần nào đã có thì bỏ qua (dùng cả khi cập nhật app).
+# Chạy lại bao nhiêu lần cũng được: phần nào đã có thì bỏ qua. cap-nhat.bat gọi file này sau khi chép bản mới.
+param([switch]$KhongDung)  # -KhongDung: không chờ bấm Enter ở cuối (cap-nhat.ps1 dùng)
 
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Py = Join-Path $Root 'backend\.venv\Scripts\python.exe'
+$TongBuoc = 8
 
 function Buoc($so, $ten) {
     Write-Host ''
-    Write-Host "=== Bước $so/7: $ten ===" -ForegroundColor Cyan
+    Write-Host "=== Bước $so/${TongBuoc}: $ten ===" -ForegroundColor Cyan
 }
 
 function Dung($msg) {
@@ -27,9 +29,17 @@ function Co($lenh) {
     return [bool](Get-Command $lenh -ErrorAction SilentlyContinue)
 }
 
+# Mã băm của nhiều file (để biết lần trước đã cài / dựng với đúng nội dung này chưa -> bỏ qua cho nhanh)
+function MaBam([string[]]$files) {
+    $s = ($files | Sort-Object | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash }) -join ''
+    $bytes = [Text.Encoding]::UTF8.GetBytes($s)
+    return [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
+}
+
+$PhienBan = if (Test-Path 'VERSION') { (Get-Content 'VERSION' -Raw).Trim() } else { '?' }
 Write-Host '=============================================' -ForegroundColor Green
-Write-Host '   CÀI ĐẶT SỐ HÓA LƯU TRỮ' -ForegroundColor Green
-Write-Host '   Lần đầu mất khoảng 30-60 phút (cần mạng).' -ForegroundColor Green
+Write-Host "   CÀI ĐẶT SỐ HÓA LƯU TRỮ — phiên bản $PhienBan" -ForegroundColor Green
+Write-Host '   Lần đầu mất khoảng 20-40 phút (cần mạng).' -ForegroundColor Green
 Write-Host '   Đừng đóng cửa sổ này cho đến khi báo XONG.' -ForegroundColor Green
 Write-Host '=============================================' -ForegroundColor Green
 
@@ -72,44 +82,56 @@ if (Test-Path $Py) {
 
 # ---------------------------------------------------------------- 3
 Buoc 3 'Cài thư viện Python (lần đầu khoảng 10 phút)'
-Chay 'cập nhật pip' { & $Py -m pip install --upgrade pip }
-Chay 'cài thư viện' { & $Py -m pip install -r backend\requirements.txt }
-Chay 'cài VietOCR' { & $Py -m pip install --no-deps vietocr==0.3.13 }
+$DauThuVien = Join-Path $Root 'backend\.venv\.da_cai_thu_vien'
+$bamThuVien = MaBam @('backend\requirements.txt')
+if ((Test-Path $DauThuVien) -and ((Get-Content $DauThuVien -Raw).Trim() -eq $bamThuVien)) {
+    Write-Host 'Danh sách thư viện không đổi, bỏ qua.'
+} else {
+    Chay 'cập nhật pip' { & $Py -m pip install --upgrade pip }
+    Chay 'cài thư viện' { & $Py -m pip install -r backend\requirements.txt }
+    Chay 'cài VietOCR' { & $Py -m pip install --no-deps vietocr==0.3.13 }
+    Set-Content -Path $DauThuVien -Value $bamThuVien
+}
 
 # ---------------------------------------------------------------- 4
 Buoc 4 'Tải model đọc chữ (OCR, khoảng 400 MB)'
 Chay 'tải model OCR' { & $Py backend\scripts\download_models.py }
 
 # ---------------------------------------------------------------- 5
-Buoc 5 'Tải bộ chạy AI (llama.cpp) phù hợp với máy'
-$coLlama = Get-ChildItem -Path 'models\llama.cpp' -Recurse -Filter 'llama-server.exe' -ErrorAction SilentlyContinue
-if ($coLlama) {
-    Write-Host 'Đã có, bỏ qua.'
-} else {
-    Chay 'tải llama.cpp' { & $Py backend\scripts\download_llama_cpp.py --auto }
-}
+Buoc 5 'Bộ chạy AI (llama.cpp) phù hợp với máy (tự nhận card đồ họa)'
+Chay 'tải llama.cpp' { & $Py backend\scripts\download_llama_cpp.py --auto --bo-qua-da-co }
 
 # ---------------------------------------------------------------- 6
-Buoc 6 'Model AI mặc định (gpt-oss-20b, khoảng 12 GB)'
-$null = & $Py -c "import sys; sys.path.insert(0, 'backend'); from app.llm import active_model_path; active_model_path()" 2>$null
-if ($LASTEXITCODE -eq 0) {
-    Write-Host 'Đã có model AI, bỏ qua.'
-} else {
-    Write-Host 'Đang tải model AI 12 GB — có thể mất 20-60 phút tùy mạng. Nhớ cắm sạc.' -ForegroundColor Yellow
-    Write-Host 'Mạng ngắt thì app tự thử lại. Lỡ đóng cửa sổ: bấm đúp lại cai-dat.bat, tải TIẾP từ chỗ dở.' -ForegroundColor Yellow
-    Chay 'tải model AI' { & $Py backend\scripts\download_llm.py --repo lmstudio-community/gpt-oss-20b-GGUF --file gpt-oss-20b-MXFP4.gguf }
-}
+Buoc 6 'Đọc chữ bằng card NVIDIA (máy không có card NVIDIA thì bỏ qua)'
+& $Py backend\scripts\cai_gpu.py
+if ($LASTEXITCODE -ne 0) { Write-Host 'Không cài được bản dùng card — app vẫn đọc chữ bằng CPU.' -ForegroundColor Yellow }
 
 # ---------------------------------------------------------------- 7
-Buoc 7 'Dựng giao diện'
-Push-Location frontend
-Chay 'cài thư viện giao diện' { npm install --no-audit --no-fund }
-Chay 'dựng giao diện' { npm run build }
-Pop-Location
+Buoc 7 'Model AI (bản Nhanh, khoảng 2,5 GB)'
+Write-Host 'Đã có thì bỏ qua. Mạng ngắt thì app tự thử lại; lỡ đóng cửa sổ: bấm đúp lại cai-dat.bat, tải TIẾP từ chỗ dở.' -ForegroundColor Yellow
+Chay 'tải model AI' { & $Py backend\scripts\download_llm.py --goi nhanh }
+
+# ---------------------------------------------------------------- 8
+Buoc 8 'Dựng giao diện'
+$DauGiaoDien = Join-Path $Root 'frontend\out\.da_dung'
+$nguon = Get-ChildItem -Path 'frontend' -Force |
+    Where-Object { $_.Name -notin @('node_modules', 'out', '.next') } |
+    ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -File } else { $_ } } |
+    ForEach-Object { $_.FullName }
+$bamGiaoDien = MaBam $nguon
+if ((Test-Path $DauGiaoDien) -and ((Get-Content $DauGiaoDien -Raw).Trim() -eq $bamGiaoDien)) {
+    Write-Host 'Giao diện không đổi, bỏ qua.'
+} else {
+    Push-Location frontend
+    Chay 'cài thư viện giao diện' { npm ci --no-audit --no-fund }
+    Chay 'dựng giao diện' { npm run build }
+    Pop-Location
+    Set-Content -Path $DauGiaoDien -Value $bamGiaoDien
+}
 
 Write-Host ''
 Write-Host '=============================================' -ForegroundColor Green
-Write-Host '   CÀI ĐẶT XONG!' -ForegroundColor Green
+Write-Host "   CÀI ĐẶT XONG! (phiên bản $PhienBan)" -ForegroundColor Green
 Write-Host '   Từ giờ chỉ cần bấm đúp mo-app.bat để mở app.' -ForegroundColor Green
 Write-Host '=============================================' -ForegroundColor Green
-Read-Host 'Bấm Enter để đóng'
+if (-not $KhongDung) { Read-Host 'Bấm Enter để đóng' }
