@@ -19,7 +19,7 @@ khoản 1 Điều 4 Thông tư 05/2025/TT-BNV** (dữ liệu tài liệu lưu tr
 backend/   Python (FastAPI, chỉ nghe 127.0.0.1, có token)
   app/ocr.py          PaddleOCR (xoay trang + tìm vùng chữ) + VietOCR vgg_seq2seq (đọc chữ tiếng Việt)
   app/rules.py        luật đọc: tên loại, số, ký hiệu, ngày, cơ quan (thô), độ mật/khẩn
-  app/extract.py      luật + LLM -> bản ghi TT05; LLM chỉ điền cơ quan, trích yếu, từ khóa, người ký, chức vụ
+  app/extract.py      luật + LLM -> bản ghi TT05; LLM chỉ điền cơ quan, trích yếu, từ khóa
   app/llm.py          llama.cpp (llama-server), ép JSON schema; tự chọn bản cpu/cuda/vulkan theo phần cứng
   app/pipeline.py     xử lý 1 hồ sơ: OCR từng trang -> chia tài liệu theo ranh giới -> luật -> AI (hiện dần)
   app/jobs.py         hàng đợi BỀN trong CSDL: mỗi lần 1 hồ sơ, tạm dừng, tự làm tiếp khi mở lại app
@@ -94,6 +94,34 @@ Có thể làm tiếp (hỏi người dùng trước):
 - Màn soát nhanh cho hàng nghìn tài liệu (vd. bảng sửa trực tiếp nhiều dòng, chỉ hiện tài liệu cần kiểm tra của cả lô).
 - Chạy 2 hồ sơ song song trên máy mạnh (hiện mỗi lần 1 hồ sơ vì OCR + AI đều dùng hết CPU của ZBook).
 
+## 4b. Bản 2.0 — ĐÃ LÀM (2026-12), chờ thử trên Windows thật
+
+Người dùng chốt (2026-12): **cho chọn trường cần lấy, trường không chọn để trống cột (Excel vẫn 23 cột)**;
+**model mặc định Qwen3-4B** (ưu tiên tốc độ ~65/35); tự dùng GPU nếu có; có cách cập nhật cho máy đã cài bản cũ.
+
+- Chọn trường: `backend/app/truong.py` (nhóm trường, 3 gói Nhanh nhất / Cơ bản / Đầy đủ), lưu ở `ho_so.truong`
+  (CSDL v4). Không chọn trường AI nào -> không chạy AI. Bỏ chọn sau khi đã xử lý KHÔNG xóa giá trị cũ.
+- Người dùng chốt thêm (2026-12, sau khi xem ô chọn): **hiện đủ 23 cột cho "có hình thức", 16 cột khác tick sẵn,
+  chủ yếu vẫn xoay quanh 7 cột đọc từ văn bản**; bỏ tick cột khác -> trống khi xuất (CSDL v5). Bỏ nhóm "Người ký,
+  chức vụ" (không thuộc 23 cột). **Xuất file phải hỏi "Lưu ở đâu?"** -> `showSaveFilePicker` (Edge / Chrome /
+  Cốc Cốc); Firefox vẫn tải về Downloads. Chưa thử hộp này trên Windows thật (chỉ giả lập trong test).
+- Model: `config.LLM_CATALOG` — `nhanh` = Qwen3-4B-Instruct-2507 Q4_K_M (mặc định), `chinh_xac` = gpt-oss-20b
+  (tùy chọn, tải trong trang Cài đặt). Máy cũ: bộ cài tải Qwen và chuyển sang, TRỪ khi người dùng đã tự chọn model
+  trong app (`active.json` có `tu_chon: true`).
+- GPU: llama.cpp chọn bản theo card (đã có từ trước) + số lớp lên GPU theo VRAM; VietOCR chạy CUDA khi bộ cài cài
+  được PyTorch bản CUDA (`scripts/cai_gpu.py`, chỉ máy có card NVIDIA). PaddleOCR vẫn CPU.
+- Cập nhật: `VERSION` (2.0.0), `cap-nhat.bat` -> `tools/cap-nhat.ps1` (sao lưu CSDL, ZIP USB / GitHub / git pull,
+  giữ `data/` `models/` `.venv`, chạy lại bộ cài — bộ cài bỏ qua pip / npm build khi không đổi). CSDL sao lưu
+  trước khi nâng cấp schema vào `data/sao-luu/`. Máy đang ở bản cũ (chưa có `cap-nhat.bat`): lần này cập nhật theo
+  cách cũ (giải nén đè + chạy `cai-dat.bat`), từ lần sau dùng `cap-nhat.bat`.
+- Giao diện: thanh trên còn Hồ sơ · Nhập thư mục · Cài đặt (gộp trang Model AI + Kiểm tra máy).
+  Node.js vẫn cần (dựng giao diện khi cài) — chưa bỏ.
+
+**CHƯA kiểm chứng** (cloud không tải được model, không có Windows): tên repo Qwen trên Hugging Face (có nguồn dự
+phòng unsloth); tốc độ / độ đúng thật của Qwen so với gpt-oss (người dùng chạy `backend\scripts\so_sanh_model.py`
+sau khi soát vài chục tài liệu); `cai_gpu.py` trên máy NVIDIA; `cap-nhat.ps1` và `cai-dat.ps1` mới trên Windows.
+Nếu Qwen đọc sai nhiều trường quan trọng: cân nhắc Qwen3-8B hoặc để gpt-oss làm mặc định cho máy RAM ≥ 24 GB.
+
 ## 5. Việc khác còn treo
 
 - **Bước 7**: đóng gói thành file cài đặt `.exe` (Electron + backend đóng gói + model), cài được trên máy
@@ -102,6 +130,5 @@ Có thể làm tiếp (hỏi người dùng trước):
   chừng, chạy lại thì tải lại từ đầu. Nguyên nhân: huggingface_hub bản mới dừng khi mạng im 10 giây và XÓA phần đã
   tải khi lỗi. Đã thay bằng `backend/app/download.py` (tự thử lại, tải tiếp từ file `.dang_tai`, kiểm tra ổ đĩa,
   giữ máy không ngủ, kiểm tra SHA-256). Chờ người dùng báo các bước còn lại.
-- Ảnh README cũ (01–11) chụp trước khi có mục "Nhập thư mục" trên thanh trên cùng — chụp lại khi tiện
-  (`backend/tests/anh_readme.js` là mẫu cách chụp có đánh số).
-- Model AI thay thế (Gemma 4 26B-A4B…) chưa so sánh; người dùng đang dùng gpt-oss-20b.
+- Ảnh README 01, 03–09 chụp trước bản 2.0 (thanh trên cũ) — chụp lại khi tiện
+  (`backend/tests/anh_readme.js` là mẫu cách chụp có đánh số; 00, 02, 10, 12–16 đã chụp lại).

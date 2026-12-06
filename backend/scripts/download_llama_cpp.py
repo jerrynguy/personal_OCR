@@ -133,6 +133,7 @@ def main() -> int:
     g.add_argument("--variant", choices=VARIANTS, default="cpu")
     g.add_argument("--auto", action="store_true", help="Tự chọn bản theo phần cứng máy này (+ bản CPU dự phòng)")
     parser.add_argument("--tag", help="Ví dụ b6500. Mặc định: bản mới nhất có file Windows")
+    parser.add_argument("--bo-qua-da-co", action="store_true", help="Bản nào đã cài thì không tải lại")
     args = parser.parse_args()
 
     variants = [args.variant]
@@ -145,6 +146,15 @@ def main() -> int:
         variants = list(dict.fromkeys([rec["llama_variant"], "cpu"]))
         print(f"Sẽ tải: {', '.join(variants)}")
 
+    if args.bo_qua_da_co:
+        from app.llm import installed_variants
+
+        have = [v for v in variants if v in installed_variants()]
+        if have:
+            print(f"Đã có: {', '.join(have)} — bỏ qua.")
+        variants = [v for v in variants if v not in have]
+        if not variants:
+            return 0
     try:
         releases = fetch_releases(args.tag)
     except Exception as e:  # noqa: BLE001

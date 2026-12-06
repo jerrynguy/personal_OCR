@@ -127,8 +127,8 @@ export function qs(params) {
   return s ? `?${s}` : '';
 }
 
-/** Tải file về bằng fetch (báo lỗi ngay trên trang thay vì mở trang lỗi), giữ tên file backend đặt. */
-export async function download(path) {
+/** Gọi API lấy file (báo lỗi rõ ràng thay vì mở trang lỗi). */
+async function fetchFile(path) {
   let res;
   try {
     res = await fetch(apiBase() + '/api' + path, { headers: { 'X-Token': getToken() } });
@@ -142,6 +142,12 @@ export async function download(path) {
     } catch {}
     throw new Error(msg);
   }
+  return res;
+}
+
+/** Tải file về thư mục Downloads của trình duyệt, giữ tên file backend đặt. */
+export async function download(path) {
+  const res = await fetchFile(path);
   const cd = res.headers.get('content-disposition') || '';
   const m = cd.match(/filename\*=utf-8''([^;]+)/i) || cd.match(/filename="([^"]+)"/i);
   const name = m ? decodeURIComponent(m[1]) : 'tai_ve';
@@ -154,4 +160,40 @@ export async function download(path) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return name;
+}
+
+const FILE_TYPES = {
+  xlsx: { description: 'File Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } },
+  csv: { description: 'File CSV', accept: { 'text/csv': ['.csv'] } },
+  zip: { description: 'File nén ZIP', accept: { 'application/zip': ['.zip'] } },
+};
+
+/**
+ * Xuất file: mở hộp "Lưu ở đâu?" của Windows (Edge / Chrome / Cốc Cốc) rồi ghi file vào chỗ người dùng chọn.
+ * Hộp nhớ thư mục lần trước. Trình duyệt không có hộp này (Firefox) -> tải về thư mục Downloads như cũ.
+ * Trả về {name, hoi} (hoi = đã hỏi chỗ lưu), hoặc null khi người dùng bấm Hủy.
+ * (Phải mở hộp NGAY sau cú bấm — trình duyệt chặn nếu chờ lâu — nên chỉ hỏi tên file trước, tải file sau.)
+ */
+export async function saveFile(path) {
+  if (typeof window === 'undefined' || !window.showSaveFilePicker) return { name: await download(path), hoi: false };
+  const { ten } = await api(path + (path.includes('?') ? '&' : '?') + 'chi_ten=1');
+  const ext = ten.split('.').pop().toLowerCase();
+  let handle;
+  try {
+    handle = await window.showSaveFilePicker({ suggestedName: ten, id: 'xuat-file', types: FILE_TYPES[ext] ? [FILE_TYPES[ext]] : undefined });
+  } catch (e) {
+    if (e.name === 'AbortError') return null; // bấm Hủy
+    return { name: await download(path), hoi: false }; // trình duyệt không cho mở hộp -> tải như cũ
+  }
+  try {
+    const res = await fetchFile(path);
+    const w = await handle.createWritable();
+    await res.body.pipeTo(w);
+  } catch (e) {
+    try {
+      await handle.remove?.(); // đừng để lại file rỗng
+    } catch {}
+    throw e;
+  }
+  return { name: handle.name, hoi: true };
 }

@@ -3,7 +3,7 @@
 /** Trường đọc từ nội dung văn bản (soát kỹ) + vài trường người soát hay điền. */
 export const DOC_MAIN = [
   'ten_loai_tai_lieu', 'so_cua_tai_lieu', 'ky_hieu_cua_tai_lieu', 'ngay_ban_hanh', 'co_quan_ban_hanh',
-  'trich_yeu_noi_dung', 'tu_khoa', 'nguoi_ky', 'chuc_vu_nguoi_ky', 'do_mat', 'do_khan', 'but_tich', 'ghi_chu',
+  'trich_yeu_noi_dung', 'tu_khoa', 'do_mat', 'do_khan', 'but_tich', 'ghi_chu',
 ];
 /** Trường của hồ sơ cần khi tạo / hay sửa; còn lại tự tính hoặc ít khi đổi. */
 export const HO_SO_MAIN = ['ma_ho_so', 'tieu_de_ho_so', 'thoi_han_luu_tru', 'muc_do_tiep_can'];

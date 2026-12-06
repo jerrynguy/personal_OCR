@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, fmtDuration } from '@/lib/api';
 import FieldForm from '@/components/FieldForm';
+import FieldPicker, { initialTruong } from '@/components/FieldPicker';
 import { HO_SO_MAIN, PHONG_MAIN, loadLast, saveLast, splitFields } from '@/lib/fields';
 
 const PAGE = 100; // số thư mục hiện mỗi trang của bảng xem trước
@@ -29,6 +30,7 @@ export default function ImportPage() {
   const [phong, setPhong] = useState({});
   const [lo, setLo] = useState('');
   const [noAi, setNoAi] = useState(false);
+  const [truong, setTruong] = useState(null);
   const [rates, setRates] = useState(null);
   const [creating, setCreating] = useState(false);
   const [done, setDone] = useState(null);
@@ -44,6 +46,7 @@ export default function ImportPage() {
         const init = (fs, prev) => Object.fromEntries(fs.map((f) => [f.key, prev?.[f.key] || f.mac_dinh || '']));
         setPhong(init(s.phong, last.phong));
         setHoSo(init(s.ho_so, last.ho_so));
+        setTruong(initialTruong(s.chon_truong, last.truong));
       })
       .catch((e) => setError(e.message));
     api('/hang-doi')
@@ -144,7 +147,13 @@ export default function ImportPage() {
   const blocking = infos.filter((x) => x.issues.some((m) => !m.startsWith('Đã nhập')));
   const totalPages = infos.reduce((a, x) => a + x.pages, 0);
   const totalFiles = infos.reduce((a, x) => a + x.files.length, 0);
-  const eta = rates ? totalPages * rates.giay_moi_trang_ocr + (noAi ? 0 : totalFiles * rates.giay_moi_van_ban_ai) : null;
+  const aiFields = schema && truong ? schema.chon_truong.truong.filter((t) => t.can_ai && truong.includes(t.id)).length : 5;
+  const allAi = schema ? schema.chon_truong.truong.filter((t) => t.can_ai).length : 5;
+  // thời gian AI gần tỉ lệ với số trường AI phải viết (tốc độ đo được là khi đọc đủ trường)
+  const aiShare = aiFields ? 0.4 + (0.6 * aiFields) / allAi : 0;
+  const eta = rates
+    ? totalPages * rates.giay_moi_trang_ocr + (noAi ? 0 : totalFiles * rates.giay_moi_van_ban_ai * aiShare)
+    : null;
   const gopTicked = rows.reduce((a, r) => a + folders[r.i].files.filter((x, k) => x.goi_y_gop && r.files[k]).length, 0);
   const gopTotal = kq?.so_file_goi_y_gop || 0;
 
@@ -160,13 +169,14 @@ export default function ImportPage() {
     setError('');
     try {
       const shared = Object.fromEntries(Object.entries(hoSo).filter(([k]) => !NOT_SHARED.includes(k)));
-      saveLast({ phong, ho_so: shared });
+      saveLast({ ...loadLast(), phong, ho_so: shared, truong });
       const res = await api('/nhap/tao', {
         method: 'POST',
         body: {
           quet_id: scan.id,
           lo,
-          khong_llm: noAi,
+          khong_llm: noAi && aiFields > 0,
+          truong,
           phong,
           ho_so: shared,
           chon: chosen.map((r) => ({
@@ -469,13 +479,21 @@ export default function ImportPage() {
                 </div>
               )}
             </details>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={noAi} onChange={(e) => setNoAi(e.target.checked)} />
-              <span>
-                <b>Bỏ qua AI cho nhanh</b> — chỉ đọc tên loại, số, ký hiệu, ngày ban hành (vài giây mỗi trang). Cơ quan ban
-                hành, trích yếu, từ khóa để trống; chạy AI bổ sung sau được ở danh sách hồ sơ (nút <i>Chạy AI phần còn thiếu</i>).
-              </span>
-            </label>
+            {schema && (
+              <div>
+                <div className="label">Lấy những thông tin nào từ văn bản?</div>
+                <FieldPicker info={schema.chon_truong} value={truong} onChange={setTruong} />
+              </div>
+            )}
+            {aiFields > 0 && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={noAi} onChange={(e) => setNoAi(e.target.checked)} />
+                <span>
+                  <b>Để AI chạy sau</b> — lần này chỉ đọc tên loại, số, ký hiệu, ngày (vài giây mỗi trang). Phần AI chạy bổ
+                  sung sau ở danh sách hồ sơ (nút <i>Chạy AI phần còn thiếu</i>), vd. để máy chạy qua đêm.
+                </span>
+              </label>
+            )}
             {blocking.length > 0 && (
               <div className="rounded-md bg-red-50 p-2 text-sm text-red-700">
                 {blocking.length} hồ sơ đang chọn cần sửa trước (xem cột Ghi chú màu đỏ): mã trùng, thiếu mã, hoặc chưa chọn file.

@@ -26,6 +26,7 @@ from app.ocr import OcrPage
 from app.segment import split_by_boundaries
 from app.services import LlmService, OcrService
 from app.sources import PdfSet, whole_source
+from app.truong import doc_ai_done, needs_ai
 from app.tt05 import inherited_keys
 
 VIEW_MAX_WIDTH = 1400  # ảnh để xem: ~150 DPI với khổ A4, đủ rõ để soát, ~200 KB/trang
@@ -154,19 +155,21 @@ def _extract(job: Job, info: dict, pages: list[OcrPage], llm: LlmService) -> Non
 
     # 4) Kết quả của LUẬT cho mọi văn bản -> lưu ngay (vài giây) để giao diện hiện và soát được luôn.
     ho_so_base = info["ho_so"]
-    use_llm = not job.params.get("khong_llm")
+    truong = info["truong"]  # trường người dùng chọn lấy; không trường nào cần AI -> bỏ bước AI
+    use_llm = not job.params.get("khong_llm") and needs_ai(truong)
     old = {d["trang_pdf"]: d for d in db.load_ho_so(ho_so_id)["tai_lieu"]}
     # Làm tiếp sau khi tạm dừng / tắt app: văn bản AI đã đọc xong thì giữ nguyên, không đọc lại.
     resume = job.params.get("tiep_tuc")
     records, done_ai = [], set()
     for i, doc in enumerate(docs, 1):
         prev = old.get(doc.page_range)
-        if resume and use_llm and prev and prev.get("ai_trang_thai") == "xong" and prev["stt"] == i:
+        if resume and use_llm and prev and doc_ai_done(prev, truong) and prev["stt"] == i:
             rec = prev
             done_ai.add(i)
         else:
-            rec = extract_document(doc, None, ho_so_base, stt=i)
-            rec["ai_trang_thai"] = "cho" if use_llm else "tat"
+            rec = extract_document(doc, None, ho_so_base, stt=i, truong=truong)
+            # tat: người dùng bỏ qua AI (chạy AI sau được); khong_can: các trường đã chọn không cần AI
+            rec["ai_trang_thai"] = "cho" if use_llm else ("tat" if needs_ai(truong) else "khong_can")
             rec = _keep_manual(rec, old)
         records.append(_file_name(rec, info))
     pdf_name = info["ho_so"].get("tep_tin_ho_so") or (info["nguon_pdf"][0]["ten"] if info["nguon_pdf"] else "")
@@ -184,10 +187,10 @@ def _extract(job: Job, info: dict, pages: list[OcrPage], llm: LlmService) -> Non
                 continue
             t0 = time.perf_counter()
             try:
-                rec = extract_document(doc, client, ho_so_base, stt=i)
+                rec = extract_document(doc, client, ho_so_base, stt=i, truong=truong)
                 rec["ai_trang_thai"] = "xong"
             except (ValueError, RuntimeError) as e:  # AI lỗi ở 1 văn bản -> giữ kết quả của luật
-                rec = extract_document(doc, None, ho_so_base, stt=i)
+                rec = extract_document(doc, None, ho_so_base, stt=i, truong=truong)
                 rec["ai_trang_thai"] = "loi"
                 rec["can_kiem_tra"] = " | ".join(filter(None, [f"AI lỗi: {e}"[:200], rec["can_kiem_tra"]]))
             t_ai += time.perf_counter() - t0

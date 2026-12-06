@@ -22,8 +22,10 @@ import requests
 
 from app.config import (
     ACTIVE_LLM_FILE,
+    DEFAULT_LLM_KEY,
     DEFAULT_LLM_NAME,
     LLAMA_CPP_DIR,
+    LLM_CATALOG,
     LLM_CTX,
     LLM_DIR,
     LOGS_DIR,
@@ -54,32 +56,81 @@ def is_gguf(path: Path) -> bool:
         return False
 
 
-def default_model_path() -> Path | None:
-    """Model mặc định (gpt-oss-20b-MXFP4.gguf): trong models/llm/ hoặc trong lịch sử đã dùng."""
-    for p in [*sorted(LLM_DIR.rglob(DEFAULT_LLM_NAME)), *map(Path, _llm_config().get("lich_su", []))]:
-        if p.name == DEFAULT_LLM_NAME and p.exists():
+def catalog_model_path(key: str) -> Path | None:
+    """File của một model trong danh mục (LLM_CATALOG): trong models/llm/ hoặc trong lịch sử đã dùng."""
+    name = LLM_CATALOG[key]["file"]
+    for p in [*sorted(LLM_DIR.rglob(name)), *map(Path, _llm_config().get("lich_su", []))]:
+        if p.name == name and p.exists():
             return p
     return None
 
 
+def default_model_path() -> Path | None:
+    """Model mặc định (xem config.DEFAULT_LLM_KEY), nếu đã có trên máy."""
+    return catalog_model_path(DEFAULT_LLM_KEY)
+
+
+def catalog_key(path: Path | str | None) -> str:
+    """'nhanh' / 'chinh_xac' nếu file là model trong danh mục, còn lại ''."""
+    name = Path(path).name if path else ""
+    return next((k for k, m in LLM_CATALOG.items() if m["file"] == name), "")
+
+
 def active_model_path() -> Path:
+    """Model đang dùng: file đã chọn (active.json) -> model mặc định -> model khác trong danh mục có sẵn."""
     path_str = _llm_config().get("path")
     if path_str and Path(path_str).exists():
         return Path(path_str)
-    default = default_model_path()
-    if default:
-        return default
+    for key in [DEFAULT_LLM_KEY, *LLM_CATALOG]:
+        found = catalog_model_path(key)
+        if found:
+            return found
     if path_str:
         raise FileNotFoundError(f"File model không còn tồn tại: {path_str}")
     raise FileNotFoundError(
-        f"Chưa có model AI. Chép {DEFAULT_LLM_NAME} vào {LLM_DIR} hoặc chọn model trong mục 'Model AI'."
+        f"Chưa có model AI. Bấm đúp cai-dat.bat để tải, hoặc chép {DEFAULT_LLM_NAME} vào {LLM_DIR}."
     )
 
 
-def set_active_model(path: Path) -> None:
+def should_switch_to_default() -> bool:
+    """Bộ cài vừa tải model mặc định: có nên dùng nó luôn không? Có, trừ khi người dùng đã TỰ CHỌN một model
+    khác trong app (vẫn còn file). Máy cài bản cũ (mặc định gpt-oss) -> chuyển sang model nhanh."""
+    cfg = _llm_config()
+    path = cfg.get("path")
+    if not path or not Path(path).exists():
+        return True
+    return not cfg.get("tu_chon")
+
+
+def catalog_status() -> list[dict]:
+    """Các model app tải được: đã có trên máy chưa, có đang dùng không (cho trang Cài đặt)."""
+    try:
+        active = active_model_path().resolve()
+    except FileNotFoundError:
+        active = None
+    out = []
+    for key, m in LLM_CATALOG.items():
+        p = catalog_model_path(key)
+        out.append({
+            "goi": key,
+            "ten": m["ten"],
+            "file": m["file"],
+            "dung_luong_gb": m["dung_luong_gb"],
+            "ram_toi_thieu": m["ram_toi_thieu"],
+            "mac_dinh": key == DEFAULT_LLM_KEY,
+            "co_file": p is not None,
+            "duong_dan": str(p.resolve()) if p else "",
+            "dang_dung": bool(p) and p.resolve() == active,
+        })
+    return out
+
+
+def set_active_model(path: Path, tu_chon: bool = False) -> None:
+    """tu_chon=True: người dùng tự chọn trong app -> bộ cài / cập nhật không tự đổi sang model mặc định mới."""
     cfg = _llm_config()
     resolved = str(path.resolve())
     cfg["path"] = resolved
+    cfg["tu_chon"] = tu_chon
     cfg["lich_su"] = list(dict.fromkeys([resolved, *cfg.get("lich_su", [])]))[:20]
     ACTIVE_LLM_FILE.parent.mkdir(parents=True, exist_ok=True)
     ACTIVE_LLM_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -105,6 +156,7 @@ def list_models() -> list[dict]:
             "dung_luong_gb": round(p.stat().st_size / 1e9, 1),
             "dang_dung": key == active,
             "mac_dinh": p.name == DEFAULT_LLM_NAME,
+            "goi": catalog_key(p),
             "trong_thu_muc_app": LLM_DIR.resolve() in p.resolve().parents,
         })
     return sorted(out, key=lambda m: (not m["dang_dung"], not m["mac_dinh"], m["ten"].lower()))
@@ -132,21 +184,32 @@ def installed_variants() -> list[str]:
 
 
 def resolve_runtime(variant: str | None = None, gpu_layers: int | None = None,
-                    extra_args: list[str] | None = None) -> dict:
+                    extra_args: list[str] | None = None, model_path: Path | None = None) -> dict:
     """Chọn bản llama.cpp + số lớp lên GPU. Thứ tự ưu tiên: tham số > active.json > tự dò phần cứng.
-    Bản đề nghị chưa được cài -> lùi về bản CPU (vẫn chạy được, chỉ chậm hơn)."""
+    Bản đề nghị chưa được cài -> lùi về bản CPU (vẫn chạy được, chỉ chậm hơn).
+    Tự dò + card NVIDIA: số lớp lên GPU chỉnh theo cỡ model và VRAM (hardware.fit_gpu)."""
+    from app.hardware import fit_gpu
+
     cfg = _llm_config()
     _hw, rec = hardware_profile()
     chosen = variant or cfg.get("variant") or rec["llama_variant"]
     note = ""
     if chosen not in installed_variants():
-        note = f"Máy hợp với bản '{chosen}' nhưng chưa cài -> tạm dùng bản CPU"
+        note = f"Máy hợp với bản '{chosen}' nhưng chưa cài -> tạm dùng bản CPU (bấm đúp cai-dat.bat để cài)"
         chosen = "cpu"
-    auto = chosen == rec["llama_variant"]
+    auto = chosen == rec["llama_variant"] and gpu_layers is None and "gpu_layers" not in cfg
     if gpu_layers is None:
-        gpu_layers = cfg.get("gpu_layers", rec["gpu_layers"] if auto else (99 if chosen != "cpu" else 0))
+        gpu_layers = cfg.get("gpu_layers", rec["gpu_layers"] if chosen == rec["llama_variant"]
+                             else (99 if chosen != "cpu" else 0))
     if extra_args is None:
-        extra_args = cfg.get("extra_args", rec["extra_args"] if auto else [])
+        extra_args = cfg.get("extra_args", rec["extra_args"] if chosen == rec["llama_variant"] else [])
+    if auto and extra_args == rec["extra_args"]:
+        try:
+            path = model_path or active_model_path()
+            gpu_layers, extra_args, fit_note = fit_gpu(rec, path.stat().st_size / 1e9, path.name)
+            note = note or fit_note
+        except (FileNotFoundError, OSError):
+            pass
     if chosen == "cpu":
         gpu_layers, extra_args = 0, [a for a in extra_args if a != "--cpu-moe"]
     return {"variant": chosen, "gpu_layers": gpu_layers, "extra_args": list(extra_args), "ghi_chu": note}
@@ -169,12 +232,12 @@ class LlamaServer:
         extra_args: list[str] | None = None,
     ):
         """variant / gpu_layers / extra_args = None -> tự chọn theo phần cứng (xem resolve_runtime)."""
-        self.runtime = resolve_runtime(variant, gpu_layers, extra_args)
+        self.model_path = model_path or active_model_path()
+        self.runtime = resolve_runtime(variant, gpu_layers, extra_args, self.model_path)
         variant, gpu_layers, extra_args = (
             self.runtime["variant"], self.runtime["gpu_layers"], self.runtime["extra_args"]
         )
         self.exe = find_llama_server(variant)
-        self.model_path = model_path or active_model_path()
         self.port = _free_port()
         self.api_key = secrets.token_urlsafe(24)
         self.base_url = f"http://127.0.0.1:{self.port}"

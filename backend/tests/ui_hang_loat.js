@@ -13,6 +13,11 @@ fs.mkdirSync(SHOTS, { recursive: true });
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  // Trình duyệt không có hộp "Lưu ở đâu?" (như Firefox) -> app tải về thư mục Downloads (kiểm thử đường dự phòng;
+  // hộp Lưu được kiểm thử ở ui_luu_file.js).
+  await page.addInitScript(() => {
+    window.showSaveFilePicker = undefined;
+  });
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));

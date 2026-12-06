@@ -1,7 +1,7 @@
 """Giữ OCR và LLM trong bộ nhớ để dùng lại giữa các lần xử lý.
 
 - OCR (~1–2 GB RAM): nạp lần đầu cần dùng, giữ đến khi tắt app.
-- LLM (12–18 GB RAM): bật llama-server khi cần; tự TẮT sau LLM_IDLE_SECONDS không dùng
+- LLM (3–14 GB RAM tùy model): bật llama-server khi cần; tự TẮT sau LLM_IDLE_SECONDS không dùng
   để trả RAM cho máy.
 - warm_up(): nạp sẵn cả hai ngay khi mở app (luồng nền) để lúc bấm "Xử lý" không phải chờ.
 """
@@ -71,13 +71,14 @@ class LlmService:
 
     def switch_model(self, path, on_done=None) -> None:
         """Đổi model: tắt model cũ, nạp thử model mới ở nền. Nạp lỗi -> quay về model cũ."""
-        from app.llm import active_model_path, set_active_model
+        from app.llm import _llm_config, active_model_path, set_active_model
 
         try:
             previous = active_model_path()
         except FileNotFoundError:
             previous = None
-        set_active_model(path)
+        prev_tu_chon = bool(_llm_config().get("tu_chon"))
+        set_active_model(path, tu_chon=True)
         self.stop()
         self.loading, self.last_error = True, ""
 
@@ -87,7 +88,7 @@ class LlmService:
             except Exception as e:  # noqa: BLE001
                 msg = f"Không nạp được model {path.name}: {e}"
                 if previous and previous != path:
-                    set_active_model(previous)
+                    set_active_model(previous, tu_chon=prev_tu_chon)
                     msg += f" — đã quay về model cũ ({previous.name})"
                 self.last_error = msg
             finally:

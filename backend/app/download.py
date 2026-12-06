@@ -1,4 +1,4 @@
-"""Tải file rất lớn (model AI ~12 GB) chịu được mạng chập chờn.
+"""Tải file rất lớn (model AI 2,5–12 GB) chịu được mạng chập chờn.
 
 Vì sao không dùng thẳng huggingface_hub: bản mới của thư viện này dừng khi mạng im 10 giây và XÓA phần đã tải
 khi lỗi -> mỗi lần chạy lại phải tải lại từ đầu (gặp khi cài trên máy thật: tải được vài GB thì lỗi, chạy lại thì
@@ -85,8 +85,10 @@ def sha256_of(path: Path, log=_print) -> str:
 
 
 def download(url: str, dest: Path, log=_print, session: requests.Session | None = None,
-             max_fails: int = MAX_FAILS, wait=time.sleep) -> Path:
-    """Tải url -> dest (tải tiếp nếu đã có phần dở). Trả về dest. Lỗi -> DownloadError có lời giải thích."""
+             max_fails: int = MAX_FAILS, wait=time.sleep, progress=None, cancelled=None) -> Path:
+    """Tải url -> dest (tải tiếp nếu đã có phần dở). Trả về dest. Lỗi -> DownloadError có lời giải thích.
+
+    progress(da_tai, tong): gọi mỗi giây (cho giao diện). cancelled(): True -> dừng (phần đã tải được giữ lại)."""
     session = session or requests.Session()
     part = dest.with_name(dest.name + ".dang_tai")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -139,6 +141,10 @@ def download(url: str, dest: Path, log=_print, session: requests.Session | None 
                             have += len(chunk)
                             got += len(chunk)
                             now = time.time()
+                            if now - last >= 1 and cancelled and cancelled():
+                                raise DownloadError("Đã dừng tải. Tải lại sẽ tiếp từ chỗ dở.")
+                            if now - last >= 1 and progress:
+                                progress(have, size)
                             if now - last >= 1:
                                 speed = (have - base) / max(now - t0, 1e-6)
                                 eta = f", còn ~{int((size - have) / speed / 60) + 1} phút" if size and speed > 0 else ""
@@ -179,3 +185,28 @@ def download(url: str, dest: Path, log=_print, session: requests.Session | None 
     finally:
         keep_awake(False)
 
+
+
+def fetch_catalog_model(key: str, log=_print, progress=None, cancelled=None) -> Path:
+    """Tải một model trong danh mục (config.LLM_CATALOG) vào models/llm/<repo>/. Đã có -> trả về luôn.
+    Thử lần lượt các nguồn: repo bị đổi tên / gỡ (404) thì dùng nguồn sau; lỗi mạng / ổ đĩa thì dừng
+    (thử nguồn khác cũng vô ích, phần đã tải được giữ lại để tải tiếp)."""
+    from app.config import LLM_CATALOG, LLM_DIR
+    from app.llm import catalog_model_path
+
+    have = catalog_model_path(key)
+    if have:
+        return have
+    m = LLM_CATALOG[key]
+    last: Exception | None = None
+    for repo, filename in m["nguon"]:
+        dest = LLM_DIR / repo.replace("/", "__") / filename
+        log(f"Đang tải {repo} / {filename} vào {dest.parent}")
+        try:
+            return download(hf_url(repo, filename), dest, log=log, progress=progress, cancelled=cancelled)
+        except DownloadError as e:
+            if "Không tìm thấy file" not in str(e):
+                raise
+            log(f"  {e} — thử nguồn khác")
+            last = e
+    raise DownloadError(f"Không tải được {m['file']} từ mọi nguồn đã biết ({last}). Báo người hỗ trợ.")

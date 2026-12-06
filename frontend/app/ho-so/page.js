@@ -6,12 +6,13 @@ import {
   AlertTriangle, ArrowRight, Bot, CheckCircle2, Clock, Download, FileUp, FolderOpen, Keyboard, Loader2, Pause, Play,
   RotateCcw, Save, Scissors, Sparkles, Trash2, X,
 } from 'lucide-react';
-import { api, fileUrl, fmtDuration, fmtSeconds, upload } from '@/lib/api';
+import { api, fileUrl, fmtDuration, fmtSeconds, saveFile, upload } from '@/lib/api';
 import { STATUS } from '@/lib/constants';
 import DropZone from '@/components/DropZone';
 import FieldForm from '@/components/FieldForm';
 import PageViewer from '@/components/PageViewer';
 import { DOC_MAIN, HO_SO_MAIN, PHONG_MAIN, splitFields } from '@/lib/fields';
+import FieldPicker, { goiLabel } from '@/components/FieldPicker';
 
 const READONLY_DOC = new Set(['stt', 'trang_pdf', 'diem_ocr', 'can_kiem_tra']);
 
@@ -29,7 +30,22 @@ export default function HoSoPage() {
   const [error, setError] = useState('');
   const [uploadPct, setUploadPct] = useState(null);
   const [warning, setWarning] = useState('');
+  const [saved, setSaved] = useState('');
+  const [exporting, setExporting] = useState('');
   const fileInput = useRef(null);
+
+  const exportFile = async (kind) => {
+    setExporting(kind);
+    setError('');
+    setSaved('');
+    try {
+      const r = await saveFile(`/ho-so/${id}/xuat/${kind}`);
+      if (r) setSaved(`Đã lưu ${r.name}${r.hoi ? '' : ' (trong thư mục Downloads)'}.`);
+    } catch (e) {
+      setError(e.message);
+    }
+    setExporting('');
+  };
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -101,6 +117,13 @@ export default function HoSoPage() {
           <div className="flex items-center gap-2">
             <h1 className="truncate text-lg font-semibold text-blue-900">{hs.ma_ho_so}</h1>
             <span className={`badge ${stCls}`}>{stLabel}</span>
+            <button
+              className="badge bg-gray-100 text-gray-600 hover:bg-gray-200"
+              title="Những thông tin lấy từ văn bản — bấm để đổi"
+              onClick={() => setTab('thong-tin')}
+            >
+              Lấy: {goiLabel(schema.chon_truong, info.truong)}
+            </button>
           </div>
           <p className="truncate text-sm text-gray-600">{hs.tieu_de_ho_so || 'Chưa có tiêu đề hồ sơ'}</p>
           <p className="truncate text-xs text-gray-400">
@@ -135,9 +158,9 @@ export default function HoSoPage() {
               ['csv', 'CSV'],
               ['pdf', 'PDF từng tài liệu'],
             ].map(([k, label]) => (
-              <a key={k} className={`btn btn-light ${busy ? 'pointer-events-none opacity-50' : ''}`} href={fileUrl(`/ho-so/${id}/xuat/${k}`)}>
-                <Download size={15} /> {label}
-              </a>
+              <button key={k} className="btn btn-light" disabled={busy || !!exporting} onClick={() => exportFile(k)}>
+                {exporting === k ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} {label}
+              </button>
             ))}
           </div>
         )}
@@ -158,6 +181,7 @@ export default function HoSoPage() {
 
       {error && <Alert kind="error" onClose={() => setError('')}>{error}</Alert>}
       {warning && <Alert kind="warn" onClose={() => setWarning('')}>{warning}</Alert>}
+      {saved && <Alert kind="ok" onClose={() => setSaved('')}>{saved}</Alert>}
       {info.file_thieu?.length > 0 && (
         <Alert kind="error">
           Không thấy {info.file_thieu.length} file gốc trong thư mục: {info.file_thieu.slice(0, 5).join(', ')}
@@ -252,9 +276,14 @@ function ReviewTab({ id, info, schema, busy, onChanged }) {
   }, [docKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = useMemo(() => [...schema.tai_lieu, ...schema.bo_sung], [schema]);
+  // trường người dùng không chọn lấy: không hiện ở phần chính (vẫn sửa tay được trong "các trường khác")
+  const skipped = useMemo(
+    () => new Set(schema.chon_truong.truong.filter((t) => !info.truong.includes(t.id)).flatMap((t) => t.khoa)),
+    [schema, info.truong],
+  );
   const [mainFields, restFields] = useMemo(
-    () => splitFields(fields.filter((f) => f.key !== 'can_kiem_tra'), DOC_MAIN),
-    [fields],
+    () => splitFields(fields.filter((f) => f.key !== 'can_kiem_tra'), DOC_MAIN.filter((k) => !skipped.has(k))),
+    [fields, skipped],
   );
   const changed = draft && doc ? fields.map((f) => f.key).filter((k) => (draft[k] ?? '') !== (doc[k] ?? '')) : [];
   const shown = onlyWarn ? docs.filter((d) => d.can_kiem_tra && !d.da_soat) : docs;
@@ -422,6 +451,30 @@ function InfoTab({ id, info, schema, busy, onChanged }) {
     setHoSo(info.ho_so);
   }, [info.phong, info.ho_so]);
 
+  const [truong, setTruong] = useState(info.truong);
+  const [truongMsg, setTruongMsg] = useState('');
+  useEffect(() => setTruong(info.truong), [info.truong]);
+  const truongChanged = truong.join() !== info.truong.join();
+  const saveTruong = async () => {
+    setTruongMsg('');
+    try {
+      await api(`/ho-so/${id}`, { method: 'PUT', body: { truong } });
+      const docIds = new Set(schema.chon_truong.truong.map((t) => t.id));
+      const docChanged = truong.filter((t) => docIds.has(t)).join() !== info.truong.filter((t) => docIds.has(t)).join();
+      let note = docChanged ? 'Đã lưu. Có hiệu lực từ lần xử lý sau.' : 'Đã lưu. Áp dụng khi xuất file.';
+      if (info.tai_lieu.length && docChanged) {
+        const r = await api('/hang-doi/them', { method: 'POST', body: { ids: [id], chi_chua_ai: true } });
+        note = r.da_xep
+          ? 'Đã lưu và xếp hàng cho AI đọc thêm các trường mới (phần đã sửa tay được giữ nguyên).'
+          : 'Đã lưu. Các trường đã chọn đều đã có, không cần chạy lại.';
+      }
+      setTruongMsg(note);
+      onChanged();
+    } catch (e) {
+      setTruongMsg(e.message);
+    }
+  };
+
   const autoKeys = new Set(schema.ho_so.filter((f) => f.nguon !== 'nhap_tay').map((f) => f.key));
   const [hsMain, hsRest] = splitFields(schema.ho_so, HO_SO_MAIN);
   const hsAuto = hsRest.filter((f) => autoKeys.has(f.key));
@@ -465,6 +518,16 @@ function InfoTab({ id, info, schema, busy, onChanged }) {
         </details>
       </div>
       <div className="space-y-3">
+        <div className="card space-y-3 p-4">
+          <h3 className="font-semibold">Lấy những thông tin nào từ văn bản?</h3>
+          <FieldPicker info={schema.chon_truong} value={truong} onChange={setTruong} disabled={busy} />
+          <div className="flex items-center gap-3">
+            <button className="btn btn-primary" disabled={busy || !truongChanged} onClick={saveTruong}>
+              <Save size={14} /> Lưu lựa chọn
+            </button>
+            {truongMsg && <span className="text-sm text-gray-600">{truongMsg}</span>}
+          </div>
+        </div>
         <div className="card space-y-4 p-4">
           <h3 className="font-semibold">Phông lưu trữ</h3>
           <FieldForm fields={phMain} values={phong} readOnly={busy} onChange={(k, v) => setPhong((s) => ({ ...s, [k]: v }))} />
@@ -790,10 +853,16 @@ function Bar({ label, value }) {
 }
 
 function Alert({ kind, children, onClose }) {
-  const cls = kind === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-900';
+  const cls =
+    kind === 'error'
+      ? 'border-red-200 bg-red-50 text-red-700'
+      : kind === 'ok'
+        ? 'border-green-200 bg-green-50 text-green-800'
+        : 'border-amber-200 bg-amber-50 text-amber-900';
+  const Icon = kind === 'ok' ? CheckCircle2 : AlertTriangle;
   return (
     <div className={`card flex items-start gap-2 p-3 text-sm ${cls}`}>
-      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+      <Icon size={15} className="mt-0.5 shrink-0" />
       <div className="flex-1">{children}</div>
       {onClose && (
         <button onClick={onClose} className="opacity-60 hover:opacity-100">

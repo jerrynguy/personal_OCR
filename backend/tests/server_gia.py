@@ -52,6 +52,9 @@ class FakeOcr:
         return OcrPage(str(img), w, h, 0, lines, {"det": OCR_DELAY})
 
 
+CALLS: list[list[str]] = []  # các trường từng lần gọi AI giả (GET /api/test/ai-calls để kiểm tra)
+
+
 class FakeClient:
     def extract_json(self, system, user, schema, max_tokens=0):
         time.sleep(LLM_DELAY)
@@ -66,6 +69,8 @@ class FakeClient:
         out["tu_khoa"] = ["lưu trữ", "chỉnh lý tài liệu"]
         out["nguoi_ky"] = next((l.strip() for l in lines if l.strip().startswith("Nguyễn")), "")
         out["chuc_vu"] = "Chủ tịch" if out["nguoi_ky"] else ""
+        out = {k: v for k, v in out.items() if k in props}  # như AI thật: chỉ trả các trường được hỏi
+        CALLS.append(sorted(props))
         return out, {"prompt_n": 100, "predicted_n": 40, "prompt_ms": 1, "predicted_ms": 1}
 
 
@@ -99,5 +104,11 @@ class FakeLlm:
 
 app = create_app(token="", dev=True, ocr_factory=FakeOcr, frontend_dir=ROOT / "frontend" / "out",
                  warmup=False, llm_service=FakeLlm())
+@app.get("/api/test/ai-calls")
+def ai_calls():
+    return CALLS
+
+
+app.router.routes.insert(0, app.router.routes.pop())  # trước giao diện tĩnh (mount "/")
 print(f"http://127.0.0.1:{PORT}/", flush=True)
 uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
